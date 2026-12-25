@@ -108,7 +108,7 @@ function esExpandible(x, y, jugador) {
 }
 
 // ---------------- CONQUISTA ----------------
-function esProtegida(x, y, jugador) {
+function esProtegida(x, y, jugador, t = grid) {
   // Esquinas: NUNCA se pueden conquistar
   if ((x === 0 || x === size - 1) && (y === 0 || y === size - 1)) {
     return true;
@@ -118,8 +118,8 @@ function esProtegida(x, y, jugador) {
 
   if (esInterior) {
     // Interior: protegida si tiene 2 en línea del mismo jugador (arriba-abajo o izquierda-derecha)
-    let bloqueVertical = grid[x - 1][y] === jugador && grid[x + 1][y] === jugador;
-    let bloqueHorizontal = grid[x][y - 1] === jugador && grid[x][y + 1] === jugador;
+    let bloqueVertical = t[x - 1][y] === jugador && t[x + 1][y] === jugador;
+    let bloqueHorizontal = t[x][y - 1] === jugador && t[x][y + 1] === jugador;
     return bloqueVertical || bloqueHorizontal;
   } else {
     // Borde (no esquina): protegida si tiene 2+ de sus vecinos del mismo jugador
@@ -130,7 +130,7 @@ function esProtegida(x, y, jugador) {
       const nx = x + dx;
       const ny = y + dy;
       if (nx >= 0 && nx < size && ny >= 0 && ny < size) {
-        if (grid[nx][ny] === jugador) aliados++;
+        if (t[nx][ny] === jugador) aliados++;
       }
     }
 
@@ -236,36 +236,6 @@ function capturarCeldas(jugador) {
 }
 
 // ---------------- ZONAS ENCERRADAS ----------------
-function esInexpugnable(x, y, jugador) {
-  // Esquinas: siempre inexpugnables
-  if ((x === 0 || x === size - 1) && (y === 0 || y === size - 1)) {
-    return true;
-  }
-
-  const esInterior = x > 0 && x < size - 1 && y > 0 && y < size - 1;
-
-  if (esInterior) {
-    // Interior: inexpugnable si tiene 2 aliados en línea (arriba-abajo o izquierda-derecha)
-    let bloqueVertical = grid[x - 1][y] === jugador && grid[x + 1][y] === jugador;
-    let bloqueHorizontal = grid[x][y - 1] === jugador && grid[x][y + 1] === jugador;
-    return bloqueVertical || bloqueHorizontal;
-  } else {
-    // Borde (no esquina): inexpugnable si tiene 2+ aliados de sus vecinos
-    const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
-    let aliados = 0;
-
-    for (const [dx, dy] of dirs) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx >= 0 && nx < size && ny >= 0 && ny < size) {
-        if (grid[nx][ny] === jugador) aliados++;
-      }
-    }
-
-    return aliados >= 2;
-  }
-}
-
 function capturarZonasEncerradas() {
   const visitadas = Array(size).fill().map(() => Array(size).fill(false));
 
@@ -312,7 +282,7 @@ function capturarZonasEncerradas() {
           let todasInexpugnables = true;
           for (const coordStr of borde) {
             const [bx, by] = coordStr.split(",").map(Number);
-            if (!esInexpugnable(bx, by, propietario)) {
+            if (!esProtegida(bx, by, propietario)) {
               todasInexpugnables = false;
               break;
             }
@@ -326,6 +296,73 @@ function capturarZonasEncerradas() {
           }
         }
       }
+    }
+  }
+
+  asignarZonasSeguras();
+}
+
+// ---------------- ZONAS SEGURAS ----------------
+// Hasta dónde podría llegar un jugador en el mejor de los casos: movimientos
+// ilimitados y un rival que nunca responde. Lo que queda fuera no podrá
+// ocuparlo jamás, porque las jugadas del rival solo pueden reducir su alcance.
+function calcularAlcance(jugador) {
+  const t = structuredClone(grid);
+  const es = (x, y) => x >= 0 && x < size && y >= 0 && y < size && t[x][y] === jugador;
+  let cambios = true;
+
+  const ocupar = (x, y) => {
+    t[x][y] = jugador;
+    cambios = true;
+  };
+
+  while (cambios) {
+    cambios = false;
+
+    for (let x = 0; x < size; x++) {
+      for (let y = 0; y < size; y++) {
+        // Expansión a neutras y conquista de rivales sin proteger
+        if (t[x][y] !== jugador &&
+            (es(x - 1, y) || es(x + 1, y) || es(x, y - 1) || es(x, y + 1)) &&
+            (t[x][y] === 0 || !esProtegida(x, y, t[x][y], t))) {
+          ocupar(x, y);
+        }
+
+        // Capturas en línea (1+1, 2+2, 3+3): también afectan a casillas protegidas
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          for (let n = 1; n <= 3; n++) {
+            let extremos = true;
+            for (let k = 0; k < n; k++) {
+              if (!es(x + k * dx, y + k * dy) ||
+                  !es(x + (2 * n + k) * dx, y + (2 * n + k) * dy)) extremos = false;
+            }
+            if (!extremos) continue;
+
+            for (let k = n; k < 2 * n; k++) {
+              if (!es(x + k * dx, y + k * dy)) ocupar(x + k * dx, y + k * dy);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return t;
+}
+
+// Las neutras que ya solo puede ocupar un jugador pasan a ser suyas
+function asignarZonasSeguras() {
+  const alcance1 = calcularAlcance(1);
+  const alcance2 = calcularAlcance(2);
+
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (grid[x][y] !== 0) continue;
+
+      const llega1 = alcance1[x][y] === 1;
+      const llega2 = alcance2[x][y] === 2;
+      if (llega1 && !llega2) grid[x][y] = 1;
+      if (llega2 && !llega1) grid[x][y] = 2;
     }
   }
 }
