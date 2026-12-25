@@ -8,8 +8,6 @@ const azulTexto = document.getElementById("azulTexto");
 const rojoTexto = document.getElementById("rojoTexto");
 const neutrasTexto = document.getElementById("neutrasTexto");
 
-console.log("Script loaded, tablero:", tablero);
-
 const size = 10;
 
 // ---------------- ESTADO ----------------
@@ -17,30 +15,24 @@ let grid = [];
 let turno = 1;
 let movimientos = 5;
 
-let playerId = null;
 let gameStarted = false;
 
 let jugadores = {};
 
-let turnStart = Date.now();
-let lastTurnSync = 0;
+const DURACION_TURNO = 10;
+// Si el jugador del turno se ha desconectado, el rival pasa el turno tras este margen
+const MARGEN_RIVAL_MS = 3000;
 
-// ---------------- PLAYER SYNC ----------------
-setInterval(() => {
-  if (window.playerId && !playerId) {
-    playerId = window.playerId;
-    console.log("✔ Player sincronizado:", playerId);
-  }
-}, 200);
+let turnStart = 0;
+let pasandoTurno = false;
+let ultimoEstado = null; // último estado recibido de Firebase
 
 // ---------------- TURN CHECK ----------------
 function esMiTurno() {
   if (!window.playerId) return false;
   if (!gameStarted) return false;
-  const isMyTurn = (window.playerId === "A" && turno === 1) ||
+  return (window.playerId === "A" && turno === 1) ||
          (window.playerId === "B" && turno === 2);
-  console.log("🎮 esMiTurno:", isMyTurn, "playerId:", window.playerId, "turno:", turno);
-  return isMyTurn;
 }
 
 // ---------------- TABLERO ----------------
@@ -63,16 +55,8 @@ for (let i = 0; i < size; i++) {
     celda.addEventListener("pointerdown", (e) => {
       e.preventDefault();
 
-      console.log("🖱️ Click en celda:", +celda.dataset.x, +celda.dataset.y, "gameStarted:", gameStarted);
-
-      if (!gameStarted) {
-        console.log("❌ Juego no iniciado");
-        return;
-      }
-      if (!esMiTurno()) {
-        console.log("❌ No es tu turno");
-        return;
-      }
+      if (!esMiTurno()) return;
+      if (tiempoRestanteMs() <= 0) return;
 
       const x = +celda.dataset.x;
       const y = +celda.dataset.y;
@@ -94,18 +78,17 @@ for (let i = 0; i < size; i++) {
 
       capturarCeldas(turno);
       capturarZonasEncerradas();
-      actualizarUI();
-      comprobarFinJuego();
 
-      if (movimientos === 0) cambiarTurno();
+      const turnoVisto = turnStart;
 
-      sendGameState({
-        grid,
-        turno,
-        movimientos,
-        turnStart,
-        gameStarted
-      });
+      if (tableroLleno()) {
+        gameStarted = false;
+      } else if (movimientos === 0) {
+        siguienteTurno();
+      }
+
+      pintarEstado();
+      enviarEstado(turnoVisto);
     });
 
     tablero.appendChild(celda);
@@ -377,8 +360,8 @@ function actualizarTableroVisual() {
 
 // ---------------- UI ----------------
 function actualizarUI() {
-  turnoTexto.innerText = `Turno ${turno}`;
-  movimientosTexto.innerText = `Movimientos ${movimientos}`;
+  turnoTexto.innerText = `Turno del Jugador ${turno}`;
+  movimientosTexto.innerText = `Movimientos restantes: ${movimientos}`;
   
   // Actualizar color de fondo según turno (solo si el juego ha comenzado)
   if (gameStarted) {
@@ -388,197 +371,149 @@ function actualizarUI() {
   }
 }
 
-// ---------------- TIMER SIN DESYNC ----------------
+// ---------------- TIMER ----------------
+// ahora() usa la hora del servidor: todos los dispositivos ven la misma cuenta atrás
+function tiempoRestanteMs() {
+  return turnStart + DURACION_TURNO * 1000 - window.ahora();
+}
+
 setInterval(() => {
   if (!gameStarted) return;
 
-  const DUR = 10;
-  const now = Date.now();
+  const restante = tiempoRestanteMs();
+  const segundos = Math.min(DURACION_TURNO, Math.max(0, Math.ceil(restante / 1000)));
+  tiempoTexto.innerText = `Tiempo: ${segundos}s`;
 
-  const elapsed = Math.floor((now - turnStart) / 1000);
-  const remaining = Math.max(0, DUR - elapsed);
-
-  tiempoTexto.innerText = `Tiempo: ${remaining}s`;
-
-  if (remaining <= 0 && now - lastTurnSync > 1500) {
-    lastTurnSync = now;
-    cambiarTurno();
-  }
+  const limite = esMiTurno() ? 0 : -MARGEN_RIVAL_MS;
+  if (restante <= limite) cambiarTurno();
 }, 200);
 
 // ---------------- TURNOS ----------------
-function cambiarTurno() {
-  if (!gameStarted) return;
-
-  if (Object.keys(jugadores).length < 2) return;
-  if (!gameStarted) return;
-
+function siguienteTurno() {
   turno = turno === 1 ? 2 : 1;
   movimientos = 5;
-  turnStart = Date.now();
-
-  sendGameState({
-    grid,
-    turno,
-    movimientos,
-    turnStart,
-    gameStarted
-  });
-
-  actualizarUI();
+  turnStart = window.ahora();
 }
 
-// ---------------- REINICIO DE PARTIDA ----------------
-function reiniciarPartida() {
-  if (window.playerId !== "A") {
-    console.log("❌ Solo el Jugador A puede reiniciar la partida");
-    return;
+async function cambiarTurno() {
+  if (!gameStarted || !window.playerId || pasandoTurno) return;
+
+  pasandoTurno = true;
+  const turnoVisto = turnStart;
+  siguienteTurno();
+  pintarEstado();
+  await enviarEstado(turnoVisto);
+  pasandoTurno = false;
+}
+
+async function enviarEstado(turnoVisto) {
+  let guardado = false;
+  try {
+    guardado = await window.sendGameState({
+      grid: structuredClone(grid),
+      turno,
+      movimientos,
+      turnStart,
+      gameStarted
+    }, turnoVisto);
+  } catch (error) {
+    console.error(error);
   }
 
-  // Resetear estado
-  grid = [];
-  turno = 1;
-  movimientos = 5;
-  gameStarted = false;
-  ganadorTexto.innerText = "";
+  // Si no se ha guardado, volver a lo que hay en el servidor
+  if (!guardado && ultimoEstado) window.renderGame(ultimoEstado);
+}
 
-  // Reinicializar grid
-  for (let i = 0; i < size; i++) {
-    grid[i] = [];
-    for (let j = 0; j < size; j++) {
-      grid[i][j] = 0;
-      if (i === 0 && j === 0) grid[i][j] = 1;
-      if (i === size - 1 && j === size - 1) grid[i][j] = 2;
-    }
+// ---------------- MARCADOR Y FIN ----------------
+function contarCeldas() {
+  const celdas = grid.flat();
+  const azul = celdas.filter((c) => c === 1).length;
+  const rojo = celdas.filter((c) => c === 2).length;
+  return { azul, rojo, neutras: size * size - azul - rojo };
+}
+
+function tableroLleno() {
+  return contarCeldas().neutras === 0;
+}
+
+function actualizarMarcador() {
+  const { azul, rojo, neutras } = contarCeldas();
+
+  azulTexto.innerText = `Azul: ${azul}`;
+  rojoTexto.innerText = `Rojo: ${rojo}`;
+  neutrasTexto.innerText = `Neutras: ${neutras}`;
+
+  if (neutras > 0) {
+    ganadorTexto.innerText = "";
+  } else if (azul > rojo) {
+    ganadorTexto.innerText = "🎉 ¡Gana Azul (Jugador A)!";
+  } else if (rojo > azul) {
+    ganadorTexto.innerText = "🎉 ¡Gana Rojo (Jugador B)!";
+  } else {
+    ganadorTexto.innerText = "🤝 ¡Empate!";
   }
+}
 
+// ---------------- BOTONES Y ESTADO ----------------
+function actualizarBotones() {
+  const btnIniciar = document.getElementById("btnIniciar");
+  const btnReiniciar = document.getElementById("btnReiniciar");
+  const statusTexto = document.getElementById("statusTexto");
+
+  const soyA = window.playerId === "A";
+  const terminada = tableroLleno();
+  const rival = jugadores[soyA ? "B" : "A"];
+  const faltaRival = !rival || !rival.id;
+
+  // Iniciar: solo A y antes de empezar. Reiniciar: solo A, durante o al acabar.
+  btnIniciar.style.display = soyA && !gameStarted && !terminada ? "inline-block" : "none";
+  btnIniciar.disabled = faltaRival || !rival.online;
+  btnIniciar.innerText = btnIniciar.disabled ? "Esperando otro jugador..." : "Iniciar Partida";
+  btnReiniciar.style.display = soyA && (gameStarted || terminada) ? "inline-block" : "none";
+
+  if (faltaRival) {
+    statusTexto.innerText = `⏳ Esperando a Jugador ${soyA ? "B" : "A"}...`;
+  } else if (!rival.online) {
+    statusTexto.innerText = "⚠️ El rival se ha desconectado";
+  } else if (terminada) {
+    statusTexto.innerText = soyA ? "Partida terminada" : "Partida terminada. Jugador A puede reiniciar";
+  } else if (gameStarted) {
+    statusTexto.innerText = "Partida iniciada";
+  } else {
+    statusTexto.innerText = soyA ? "✓ Listo para jugar" : "⏳ Esperando a que Jugador A inicie...";
+  }
+}
+
+function pintarEstado() {
   actualizarTableroVisual();
   actualizarUI();
-
-  // Enviar estado resetado a Firebase
-  sendGameState({
-    grid,
-    turno,
-    movimientos,
-    turnStart: Date.now(),
-    gameStarted: false
-  });
-
-  console.log("🔄 Partida reiniciada por Jugador A");
-}
-
-// ---------------- FIN ----------------
-function comprobarFinJuego() {
-  let total = 0, p1 = 0, p2 = 0;
-
-  for (let x = 0; x < size; x++) {
-    for (let y = 0; y < size; y++) {
-      if (grid[x][y]) total++;
-      if (grid[x][y] === 1) p1++;
-      if (grid[x][y] === 2) p2++;
-    }
-  }
-
-  azulTexto.innerText = `Azul: ${p1}`;
-  rojoTexto.innerText = `Rojo: ${p2}`;
-  neutrasTexto.innerText = `Neutras: ${size*size - total}`;
-
-  // Verificar si el tablero está lleno
-  if (total === size * size) {
-    // Determinar ganador
-    if (p1 > p2) {
-      ganadorTexto.innerText = "🎉 ¡Gana Azul (Jugador A)!";
-    } else if (p2 > p1) {
-      ganadorTexto.innerText = "🎉 ¡Gana Rojo (Jugador B)!";
-    } else {
-      ganadorTexto.innerText = "🤝 ¡Empate!";
-    }
-
-    // Detener el juego
-    gameStarted = false;
-
-    // Mostrar botón de reinicio
-    const btnReiniciar = document.getElementById("btnReiniciar");
-    if (btnReiniciar) btnReiniciar.style.display = "block";
-  }
+  actualizarMarcador();
+  actualizarBotones();
 }
 
 // ---------------- FIREBASE SYNC ----------------
 window.renderGame = function(data) {
   if (!data) return;
 
-  console.log("📡 renderGame recibido - gameStarted:", data.gameStarted);
+  ultimoEstado = data;
 
   if (data.grid) grid = structuredClone(data.grid);
   if (typeof data.turno === "number") turno = data.turno;
   if (typeof data.movimientos === "number") movimientos = data.movimientos;
-
-  if (data.turnStart) {
-    turnStart = data.turnStart;
-  }
+  if (data.turnStart) turnStart = data.turnStart;
 
   gameStarted = data.gameStarted ?? false;
+  jugadores = data.jugadores || {};
 
-  if (data.jugadores) jugadores = data.jugadores;
+  if (!gameStarted) tiempoTexto.innerText = `Tiempo: ${DURACION_TURNO}s`;
 
-  actualizarTableroVisual();
-  actualizarUI();
-
-// ---- MANEJO DEL BOTÓN "INICIAR PARTIDA" ----
-  const btnIniciar = document.getElementById("btnIniciar");
-  const btnReiniciar = document.getElementById("btnReiniciar");
-  const statusTexto = document.getElementById("statusTexto");
-
-  console.log("🔥 renderGame - playerId:", window.playerId, "jugadores:", Object.keys(jugadores));
-
-  // Si la partida comienza, ocultar botón de reinicio y limpiar ganador
-  if (gameStarted) {
-    if (btnReiniciar) btnReiniciar.style.display = "none";
-    ganadorTexto.innerText = "";
-  }
-
-  if (window.playerId === "A") {
-    const numJugadores = Object.keys(jugadores).length;
-
-    console.log("🎮 Jugador A - Jugadores en sala:", Object.keys(jugadores), "Total:", numJugadores);
-
-    if (gameStarted) {
-      // Partida iniciada: ocultar botón de iniciar, mostrar botón de reinicio
-      btnIniciar.style.display = "none";
-      statusTexto.innerText = "Partida iniciada";
-      if (btnReiniciar) btnReiniciar.style.display = "block";
-    } else if (numJugadores < 2) {
-      // Esperando otro jugador: mostrar botón deshabilitado
-      btnIniciar.style.display = "block";
-      btnIniciar.disabled = true;
-      btnIniciar.innerText = "Esperando otro jugador...";
-      statusTexto.innerText = "⏳ Esperando a Jugador B...";
-      if (btnReiniciar) btnReiniciar.style.display = "none";
-    } else {
-      // Listo para iniciar: mostrar botón habilitado
-      btnIniciar.style.display = "block";
-      btnIniciar.disabled = false;
-      btnIniciar.innerText = "Iniciar Partida";
-      statusTexto.innerText = "✓ Listo para jugar";
-      if (btnReiniciar) btnReiniciar.style.display = "none";
-    }
-  } else if (window.playerId === "B") {
-    // Jugador B
-    if (gameStarted) {
-      btnIniciar.style.display = "none";
-      statusTexto.innerText = "Partida iniciada";
-    } else {
-      btnIniciar.style.display = "none";
-      statusTexto.innerText = "⏳ Esperando a que Jugador A inicie...";
-      if (btnReiniciar) btnReiniciar.style.display = "none";
-    }
-  }
+  pintarEstado();
 };
 
-// ---- EVENT LISTENERS ----
-document.addEventListener("DOMContentLoaded", () => {
-  const btnReiniciar = document.getElementById("btnReiniciar");
-  if (btnReiniciar) {
-    btnReiniciar.addEventListener("click", reiniciarPartida);
-  }
-});
+window.perderAsiento = function() {
+  gameStarted = false;
+  document.body.className = "";
+  document.getElementById("btnIniciar").style.display = "none";
+  document.getElementById("btnReiniciar").style.display = "none";
+  document.getElementById("statusTexto").innerText = "Otra persona ha ocupado tu sitio en la sala";
+};

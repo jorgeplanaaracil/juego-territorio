@@ -8,6 +8,8 @@
   <title>Juego de territorio</title>
 
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#222222">
 
   <link rel="stylesheet" href="style.css">
@@ -17,7 +19,7 @@
 
 <!-- 🔹 SALA MULTIJUGADOR -->
 <div style="margin-bottom:10px;">
-  <input id="roomInput" placeholder="Código sala (1234)" maxlength="4">
+  <input id="roomInput" placeholder="Código sala (1234)" maxlength="4" inputmode="numeric">
   <button id="joinBtn">Unirse / Crear</button>
 
   <h3 id="roomTexto">Sala: -</h3>
@@ -49,10 +51,11 @@
   import {
     getDatabase,
     ref,
-    set,
     onValue,
     update,
-    get
+    onDisconnect,
+    runTransaction,
+    serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     // 🔑 CONFIG FIREBASE
@@ -69,69 +72,177 @@
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
 
+  // Un asiento desconectado queda libre para otra persona pasado este tiempo
+  const ASIENTO_CADUCA_MS = 60000;
+
   let roomCode = null;
   let playerId = null;
+  let conectado = false;
+  let dejarDeEscuchar = null;
 
+  const roomInput = document.getElementById("roomInput");
+  const joinBtn = document.getElementById("joinBtn");
   const roomTexto = document.getElementById("roomTexto");
   const playerTexto = document.getElementById("playerTexto");
 
+  // -------------------- RELOJ COMÚN --------------------
+  // Diferencia entre el reloj de este dispositivo y el del servidor
+  let desfase = 0;
+  onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+    desfase = snap.val() || 0;
+  });
+  window.ahora = () => Date.now() + desfase;
+
+  // -------------------- IDENTIDAD --------------------
+  // Cada pestaña tiene su propio id y lo conserva al recargar. Mientras la página
+  // está abierta se quita de sessionStorage: así, una pestaña duplicada no lo copia.
+  function leer(almacen, clave) {
+    try { return window[almacen].getItem(clave); } catch { return null; }
+  }
+  function guardar(almacen, clave, valor) {
+    try {
+      if (valor === null) window[almacen].removeItem(clave);
+      else window[almacen].setItem(clave, valor);
+    } catch { /* almacenamiento no disponible */ }
+  }
+
+  const miId = leer("sessionStorage", "territorio-id") ||
+    Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  guardar("sessionStorage", "territorio-id", null);
+  window.addEventListener("pagehide", () => guardar("sessionStorage", "territorio-id", miId));
+  window.addEventListener("pageshow", () => guardar("sessionStorage", "territorio-id", null));
+
+  // Ids usados en este navegador: permiten recuperar el asiento tras cerrar la app
+  let misIds = [];
+  try { misIds = JSON.parse(leer("localStorage", "territorio-ids")) || []; } catch { /* vacío */ }
+  misIds = [miId, ...misIds.filter((id) => id !== miId)].slice(0, 20);
+  guardar("localStorage", "territorio-ids", JSON.stringify(misIds));
+
+  roomInput.value = leer("sessionStorage", "territorio-sala") || "";
+
+  // -------------------- ASIENTOS --------------------
+  // jugadores: { A: { id, online, visto }, B: { ... } }
+  function asientoLibre(asiento) {
+    if (!asiento || !asiento.id) return true;
+    return !asiento.online && window.ahora() - (asiento.visto || 0) > ASIENTO_CADUCA_MS;
+  }
+
+  function elegirAsiento(jugadores) {
+    const letras = ["A", "B"];
+    return letras.find((l) => jugadores[l]?.id === miId) ||
+      letras.find((l) => jugadores[l] && !jugadores[l].online && misIds.includes(jugadores[l].id)) ||
+      letras.find((l) => asientoLibre(jugadores[l])) ||
+      null;
+  }
+
+  function salaNueva() {
+    return {
+      grid: crearGridInicial(),
+      turno: 1,
+      movimientos: 5,
+      turnStart: window.ahora(),
+      gameStarted: false,
+      jugadores: {}
+    };
+  }
+
+  function refAsiento() {
+    return ref(db, "rooms/" + roomCode + "/jugadores/" + playerId);
+  }
+
+  function marcarPresencia() {
+    if (!playerId) return;
+    onDisconnect(refAsiento()).update({ online: false, visto: serverTimestamp() });
+    runTransaction(refAsiento(), (asiento) => {
+      if (!asiento) return asiento;
+      if (asiento.id !== miId) return;
+      return { ...asiento, online: true };
+    });
+  }
+
+  onValue(ref(db, ".info/connected"), (snap) => {
+    conectado = snap.val() === true;
+    if (conectado) marcarPresencia();
+  });
+
+  async function salirDeSala() {
+    if (!playerId) return;
+    dejarDeEscuchar?.();
+    const asiento = refAsiento();
+    playerId = null;
+    window.playerId = null;
+    await onDisconnect(asiento).cancel();
+    await runTransaction(asiento, (a) => {
+      if (!a) return a;
+      if (a.id !== miId) return;
+      return null;
+    });
+  }
+
   // -------------------- JOIN ROOM --------------------
   async function joinRoom(code) {
-    roomCode = code;
+    await salirDeSala();
 
     const roomRef = ref(db, "rooms/" + code);
+    let asiento = null;
 
-    // 🔥 escuchar cambios en tiempo real
-    onValue(roomRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        window.renderGame(data);
-      }
-    });
+    // Transacción: aunque dos personas entren a la vez, cada asiento es de una sola
+    const resultado = await runTransaction(roomRef, (sala) => {
+      const jugadores = sala?.jugadores || {};
+      const abandonada = !sala || !sala.grid ||
+        (elegirAsiento(jugadores) === "A" && jugadores.A?.id !== miId &&
+          asientoLibre(jugadores.A) && asientoLibre(jugadores.B));
 
-    // 🔥 leer sala correctamente
-    const snap = await get(roomRef);
-    const data = snap.exists() ? snap.val() : null;
+      const nueva = abandonada ? salaNueva() : { ...sala, jugadores: { ...jugadores } };
+      asiento = elegirAsiento(nueva.jugadores);
+      if (!asiento) return;
 
-    if (!data) {
-      playerId = "A";
+      nueva.jugadores[asiento] = { id: miId, online: true, visto: window.ahora() };
+      return nueva;
+    }, { applyLocally: false });
 
-      await set(roomRef, {
-        grid: crearGridInicial(),
-        turno: 1,
-        movimientos: 5,
-        turnStart: Date.now(),
-        gameStarted: false,
-        jugadores: { A: true }
-      });
-
-    } else {
-      playerId = "B";
-
-      // Obtener jugadores actuales y agregar B
-      const currentData = snap.val();
-      const jugadoresActuales = currentData.jugadores || {};
-      jugadoresActuales.B = true;
-
-      await update(roomRef, {
-        jugadores: jugadoresActuales
-      });
+    if (!resultado.committed) {
+      roomTexto.innerText = "Sala: -";
+      playerTexto.innerText = "Jugador: -";
+      alert("La sala " + code + " ya tiene dos jugadores. Prueba con otro código.");
+      return;
     }
 
+    roomCode = code;
+    playerId = asiento;
     window.playerId = playerId;
-
-    console.log("🔥 playerId asignado:", playerId);
-    console.log("📡 joinRoom completado:", playerId);
+    guardar("sessionStorage", "territorio-sala", code);
 
     roomTexto.innerText = "Sala: " + code;
-    playerTexto.innerText = "Jugador: " + playerId;
+    playerTexto.innerText = "Jugador: " + playerId + (playerId === "A" ? " (Azul)" : " (Rojo)");
+
+    marcarPresencia();
+
+    // 🔥 escuchar cambios en tiempo real
+    dejarDeEscuchar = onValue(roomRef, (snapshot) => {
+      const data = snapshot.val();
+      if (!data) return;
+
+      const mio = data.jugadores?.[playerId];
+      if (mio && mio.id !== miId) {
+        // Estuvimos desconectados demasiado tiempo y otra persona ocupó el asiento
+        dejarDeEscuchar?.();
+        onDisconnect(refAsiento()).cancel();
+        playerId = null;
+        window.playerId = null;
+        playerTexto.innerText = "Jugador: -";
+        window.perderAsiento();
+        return;
+      }
+      // Un corte antiguo puede llegar tarde y marcarnos como desconectados
+      if (mio && !mio.online && conectado) marcarPresencia();
+
+      window.renderGame(data);
+    });
   }
 
   // -------------------- GRID --------------------
-  function crearGrid() {
-    return Array(10).fill().map(() => Array(10).fill(0));
-  }
-
   function crearGridInicial() {
     const grid = Array(10).fill().map(() => Array(10).fill(0));
     grid[0][0] = 1;      // Jugador A (Azul) en esquina superior izquierda
@@ -140,73 +251,55 @@
   }
 
   // -------------------- ENVIAR ESTADO --------------------
-  window.sendGameState = function(state) {
-    if (!roomCode) return;
-    update(ref(db, "rooms/" + roomCode), state);
-  };
+  // Solo se guarda si la partida sigue en el turno que veía el jugador. Así una
+  // jugada que llega tarde no pisa el turno siguiente.
+  window.sendGameState = async function(state, turnoVisto) {
+    if (!roomCode || !playerId) return false;
 
-  // -------------------- INICIAR PARTIDA --------------------
-  window.iniciarPartida = function() {
-    console.log("🎮 iniciarPartida llamado - playerId:", playerId, "roomCode:", roomCode);
-
-    if (playerId !== "A") {
-      alert("Solo el Jugador A puede iniciar la partida");
-      return;
-    }
-
-    if (!roomCode) {
-      alert("Error: no estás conectado a una sala");
-      return;
-    }
-
-    console.log("✅ Actualizando gameStarted a true en Firebase...");
-    update(ref(db, "rooms/" + roomCode), {
-      gameStarted: true,
-      turnStart: Date.now()
+    const resultado = await runTransaction(ref(db, "rooms/" + roomCode), (sala) => {
+      if (!sala) return sala;
+      if (!sala.gameStarted || sala.turnStart !== turnoVisto) return;
+      return { ...sala, ...state };
     });
+    return resultado.committed;
   };
 
-  // -------------------- REINICIAR PARTIDA --------------------
-  window.reiniciarPartida = function() {
-    if (playerId !== "A") {
-      alert("Solo el Jugador A puede reiniciar");
-      return;
-    }
-
-    if (!roomCode) {
-      alert("Error: no estás conectado a una sala");
-      return;
-    }
+  // -------------------- INICIAR / REINICIAR --------------------
+  function prepararPartida(gameStarted) {
+    if (playerId !== "A" || !roomCode) return;
 
     update(ref(db, "rooms/" + roomCode), {
       grid: crearGridInicial(),
       turno: 1,
       movimientos: 5,
-      turnStart: Date.now(),
-      gameStarted: false,
-      jugadores: { A: true, B: true }
+      turnStart: window.ahora(),
+      gameStarted
     });
-  };
+  }
 
   // -------------------- BOTONES --------------------
-  document.getElementById("joinBtn").addEventListener("click", () => {
-    const code = document.getElementById("roomInput").value;
+  joinBtn.addEventListener("click", async () => {
+    const code = roomInput.value.trim();
 
-    if (code.length !== 4) {
+    if (!/^\d{4}$/.test(code)) {
       alert("Código de 4 dígitos");
       return;
     }
+    if (playerId && code === roomCode) return;
 
-    joinRoom(code);
+    joinBtn.disabled = true;
+    try {
+      await joinRoom(code);
+    } catch (error) {
+      console.error(error);
+      alert("No se ha podido entrar en la sala. Comprueba tu conexión.");
+    } finally {
+      joinBtn.disabled = false;
+    }
   });
 
-  document.getElementById("btnIniciar").addEventListener("click", () => {
-    window.iniciarPartida();
-  });
-
-  document.getElementById("btnReiniciar").addEventListener("click", () => {
-    window.reiniciarPartida();
-  });
+  document.getElementById("btnIniciar").addEventListener("click", () => prepararPartida(true));
+  document.getElementById("btnReiniciar").addEventListener("click", () => prepararPartida(false));
 
 </script>
 
