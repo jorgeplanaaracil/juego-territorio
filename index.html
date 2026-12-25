@@ -12,35 +12,39 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#222222">
 
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 
 <body>
 
-<!-- 🔹 SALA MULTIJUGADOR -->
-<div style="margin-bottom:10px;">
-  <input id="roomInput" placeholder="Código sala (1234)" maxlength="4" inputmode="numeric">
+<!-- 🔹 SALA: se oculta al empezar la partida -->
+<div id="sala">
+  <input id="roomInput" placeholder="Código sala (1234)" maxlength="4" inputmode="numeric" aria-label="Código de sala">
   <button id="joinBtn">Unirse / Crear</button>
-
-  <h3 id="roomTexto">Sala: -</h3>
-  <h3 id="playerTexto">Jugador: -</h3>
-  <h3 id="statusTexto" style="color: #888;">-</h3>
-  <button id="btnIniciar" style="display: none; padding: 10px 20px; font-size: 16px; cursor: pointer;">Iniciar Partida</button>
+  <p><span id="roomTexto">Sala: -</span> · <span id="playerTexto">Jugador: -</span></p>
 </div>
 
-<h2 id="turnoTexto">Turno del Jugador 1</h2>
-<h3 id="tiempoTexto">Tiempo: 10s</h3>
-<h3 id="movimientosTexto">Movimientos restantes: 5</h3>
+<!-- 🔹 CABECERA DE PARTIDA -->
+<div id="cabecera" hidden>
+  <div id="datosTurno">
+    <span id="turnoTexto"></span>
+    <span id="tiempoTexto"></span>
+    <span id="movimientosTexto"></span>
+  </div>
+  <div id="barra">
+    <span id="azulTexto" role="img"></span>
+    <span id="neutrasTexto" role="img"></span>
+    <span id="rojoTexto" role="img"></span>
+  </div>
+</div>
 
-<h3 id="azulTexto">Azul: 0</h3>
-<h3 id="rojoTexto">Rojo: 0</h3>
-<h3 id="neutrasTexto">Neutras: 0</h3>
-
-<h2 id="ganadorTexto"></h2>
-
-<button id="btnReiniciar" style="display: none; padding: 10px 20px; font-size: 16px; cursor: pointer; margin-top: 10px;">Reiniciar Partida</button>
+<p id="ganadorTexto" aria-live="polite"></p>
+<p id="statusTexto"></p>
+<button id="btnIniciar" style="display: none;">Iniciar Partida</button>
 
 <div id="tablero"></div>
+
+<button id="btnReiniciar" style="display: none;">Reiniciar Partida</button>
 
 <!-- 🔥 FIREBASE -->
 <script type="module">
@@ -304,7 +308,7 @@
 </script>
 
 <!-- 🔹 JUEGO -->
-<script src="script.js"></script>
+<script src="script.js?v=2"></script>
 
 </body>
 </html>

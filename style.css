@@ -55,16 +55,89 @@ body {
   background-color: red;
 }
 
-/* 🔹 textos */
-#turnoTexto,
-#tiempoTexto,
-#movimientosTexto,
-#azulTexto,
-#rojoTexto,
-#neutrasTexto {
-  margin: 4px;
+/* 🔹 sala y mensajes */
+#sala p,
+#statusTexto,
+#ganadorTexto {
+  margin: 8px 0;
+}
+
+#statusTexto {
+  color: #555;
+}
+
+#ganadorTexto {
+  font-size: 22px;
+  font-weight: bold;
+}
+
+#statusTexto:empty,
+#ganadorTexto:empty {
+  display: none;
+}
+
+#btnIniciar,
+#btnReiniciar {
+  padding: 10px 20px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* 🔹 cabecera: mismo ancho que el tablero */
+#cabecera {
+  width: 95vmin;
+  margin: 0 auto;
+}
+
+#datosTurno {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  margin-bottom: 6px;
   font-size: 16px;
 }
+
+#turnoTexto {
+  text-align: left;
+  font-weight: bold;
+}
+
+#tiempoTexto {
+  font-size: 22px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+#movimientosTexto {
+  text-align: right;
+}
+
+/* 🔹 barra de territorio: cada tramo crece según sus casillas */
+#barra {
+  display: flex;
+  height: 26px;
+  line-height: 26px;
+  border-radius: 5px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: bold;
+  color: white;
+}
+
+#barra span {
+  flex: 0 1 0;
+  min-width: 28px;
+  transition: flex-grow 0.4s ease;
+}
+
+#barra span.vacio {
+  min-width: 0;
+  font-size: 0;
+}
+
+#azulTexto { background-color: blue; }
+#neutrasTexto { background-color: lightgray; color: #444; }
+#rojoTexto { background-color: #d00000; }
 
 /* 🔹 fondo dinámico */
 body.turno-1 {

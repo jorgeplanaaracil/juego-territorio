@@ -360,8 +360,8 @@ function actualizarTableroVisual() {
 
 // ---------------- UI ----------------
 function actualizarUI() {
-  turnoTexto.innerText = `Turno del Jugador ${turno}`;
-  movimientosTexto.innerText = `Movimientos restantes: ${movimientos}`;
+  turnoTexto.innerText = esMiTurno() ? "Tu turno" : "Turno del rival";
+  movimientosTexto.innerText = `${movimientos} mov.`;
   
   // Actualizar color de fondo según turno (solo si el juego ha comenzado)
   if (gameStarted) {
@@ -382,7 +382,7 @@ setInterval(() => {
 
   const restante = tiempoRestanteMs();
   const segundos = Math.min(DURACION_TURNO, Math.max(0, Math.ceil(restante / 1000)));
-  tiempoTexto.innerText = `Tiempo: ${segundos}s`;
+  tiempoTexto.innerText = `${segundos} s`;
 
   const limite = esMiTurno() ? 0 : -MARGEN_RIVAL_MS;
   if (restante <= limite) cambiarTurno();
@@ -436,12 +436,19 @@ function tableroLleno() {
   return contarCeldas().neutras === 0;
 }
 
+function pintarTramo(tramo, nombre, celdas) {
+  tramo.innerText = celdas;
+  tramo.style.flexGrow = celdas;
+  tramo.classList.toggle("vacio", celdas === 0);
+  tramo.setAttribute("aria-label", `${nombre}: ${celdas}`);
+}
+
 function actualizarMarcador() {
   const { azul, rojo, neutras } = contarCeldas();
 
-  azulTexto.innerText = `Azul: ${azul}`;
-  rojoTexto.innerText = `Rojo: ${rojo}`;
-  neutrasTexto.innerText = `Neutras: ${neutras}`;
+  pintarTramo(azulTexto, "Azul", azul);
+  pintarTramo(neutrasTexto, "Neutras", neutras);
+  pintarTramo(rojoTexto, "Rojo", rojo);
 
   if (neutras > 0) {
     ganadorTexto.innerText = "";
@@ -455,6 +462,11 @@ function actualizarMarcador() {
 }
 
 // ---------------- BOTONES Y ESTADO ----------------
+function mostrarCabecera(enPartida) {
+  document.getElementById("cabecera").hidden = !enPartida;
+  document.getElementById("sala").hidden = enPartida;
+}
+
 function actualizarBotones() {
   const btnIniciar = document.getElementById("btnIniciar");
   const btnReiniciar = document.getElementById("btnReiniciar");
@@ -464,6 +476,10 @@ function actualizarBotones() {
   const terminada = tableroLleno();
   const rival = jugadores[soyA ? "B" : "A"];
   const faltaRival = !rival || !rival.id;
+
+  // La sala deja su sitio a la cabecera mientras hay partida (también al acabar)
+  mostrarCabecera(gameStarted || terminada);
+  document.getElementById("datosTurno").style.display = terminada ? "none" : "";
 
   // Iniciar: solo A y antes de empezar. Reiniciar: solo A, durante o al acabar.
   btnIniciar.style.display = soyA && !gameStarted && !terminada ? "inline-block" : "none";
@@ -476,9 +492,9 @@ function actualizarBotones() {
   } else if (!rival.online) {
     statusTexto.innerText = "⚠️ El rival se ha desconectado";
   } else if (terminada) {
-    statusTexto.innerText = soyA ? "Partida terminada" : "Partida terminada. Jugador A puede reiniciar";
+    statusTexto.innerText = soyA ? "" : "El Jugador A puede reiniciar";
   } else if (gameStarted) {
-    statusTexto.innerText = "Partida iniciada";
+    statusTexto.innerText = "";
   } else {
     statusTexto.innerText = soyA ? "✓ Listo para jugar" : "⏳ Esperando a que Jugador A inicie...";
   }
@@ -505,13 +521,14 @@ window.renderGame = function(data) {
   gameStarted = data.gameStarted ?? false;
   jugadores = data.jugadores || {};
 
-  if (!gameStarted) tiempoTexto.innerText = `Tiempo: ${DURACION_TURNO}s`;
+  if (!gameStarted) tiempoTexto.innerText = `${DURACION_TURNO} s`;
 
   pintarEstado();
 };
 
 window.perderAsiento = function() {
   gameStarted = false;
+  mostrarCabecera(false);
   document.body.className = "";
   document.getElementById("btnIniciar").style.display = "none";
   document.getElementById("btnReiniciar").style.display = "none";
