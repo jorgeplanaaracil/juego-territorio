@@ -46,6 +46,25 @@ body {
   transform: scale(0.95);
 }
 
+/* 🔹 captura: destello y sacudida */
+.celda.impacto {
+  position: relative;
+  z-index: 1;
+  animation: impacto 0.4s ease-out;
+}
+
+@keyframes impacto {
+  0%   { transform: none; background-color: white; }
+  25%  { transform: translateX(-10%) scale(1.15); background-color: white; }
+  50%  { transform: translateX(10%) scale(1.15); }
+  75%  { transform: translateX(-5%); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celda.impacto { animation: none; }
+}
+
 /* 🔹 jugadores */
 .jugador1 {
   background-color: blue;

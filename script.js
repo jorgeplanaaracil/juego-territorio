@@ -233,8 +233,6 @@ function capturarCeldas(jugador) {
       }
     }
   }
-
-  actualizarTableroVisual();
 }
 
 // ---------------- ZONAS ENCERRADAS ----------------
@@ -330,8 +328,6 @@ function capturarZonasEncerradas() {
       }
     }
   }
-
-  actualizarTableroVisual();
 }
 
 // ---------------- VISUAL ----------------
@@ -342,21 +338,42 @@ function actualizarColor(celda, x, y) {
   if (grid[x][y] === 2) celda.classList.add("jugador2");
 }
 
-function actualizarTableroVisual() {
-  const celdas = document.querySelectorAll(".celda");
+let gridPintado = null;     // lo que se ve ahora en pantalla
+let partidaPintada = false; // si había partida en curso al pintarlo
 
-  let i = 0;
+function actualizarTableroVisual() {
+  const celdas = tablero.children;
+  const cambiadas = [];
+  let hayRobo = false;
+
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
-      const c = celdas[i++];
+      const celda = celdas[x * size + y];
+      actualizarColor(celda, x, y);
 
-      c.classList.remove("jugador1", "jugador2");
-
-      if (grid[x][y] === 1) c.classList.add("jugador1");
-      if (grid[x][y] === 2) c.classList.add("jugador2");
+      const antes = gridPintado ? gridPintado[x][y] : 0;
+      if (grid[x][y] !== 0 && grid[x][y] !== antes) {
+        cambiadas.push(celda);
+        if (antes !== 0) hayRobo = true;
+      }
     }
   }
+
+  // Una sola casilla vacía es una expansión normal; lo demás es una captura.
+  // Al entrar en una sala o reiniciar no se anima nada.
+  if (partidaPintada && (hayRobo || cambiadas.length > 1)) animarImpacto(cambiadas);
+
+  gridPintado = structuredClone(grid);
+  partidaPintada = gameStarted;
 }
+
+function animarImpacto(celdas) {
+  celdas.forEach((celda) => celda.classList.remove("impacto"));
+  void tablero.offsetWidth; // permite repetir la animación en la misma casilla
+  celdas.forEach((celda) => celda.classList.add("impacto"));
+}
+
+tablero.addEventListener("animationend", (e) => e.target.classList.remove("impacto"));
 
 // ---------------- UI ----------------
 function actualizarUI() {
