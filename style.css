@@ -46,6 +46,14 @@ body {
   transform: scale(0.95);
 }
 
+.celda.muro {
+  background-color: #444;
+}
+
+.celda.muro:active {
+  transform: none;
+}
+
 /* 🔹 captura: destello y sacudida */
 .celda.impacto {
   position: relative;
@@ -77,6 +85,7 @@ body {
 /* 🔹 sala y mensajes */
 #sala p,
 #statusTexto,
+#modeloTexto,
 #ganadorTexto {
   margin: 8px 0;
 }
@@ -91,8 +100,29 @@ body {
 }
 
 #statusTexto:empty,
+#modeloTexto:empty,
 #ganadorTexto:empty {
   display: none;
+}
+
+#modelos {
+  margin: 8px 0 12px;
+}
+
+#modelos button {
+  padding: 10px 12px;
+  font-size: 15px;
+  border: 2px solid #bbb;
+  border-radius: 6px;
+  background-color: white;
+  color: #222;
+  cursor: pointer;
+}
+
+#modelos button[aria-pressed="true"] {
+  border-color: #222;
+  background-color: #222;
+  color: white;
 }
 
 #btnIniciar,

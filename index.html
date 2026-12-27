@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#222222">
 
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 
 <body>
@@ -40,6 +40,12 @@
 
 <p id="ganadorTexto" aria-live="polite"></p>
 <p id="statusTexto"></p>
+<p id="modeloTexto"></p>
+<div id="modelos" role="group" aria-label="Modelo de tablero" hidden>
+  <button id="modeloClasico">Clásico</button>
+  <button id="modeloMuros">Muros al azar</button>
+  <button id="otrosMuros" hidden>Cambiar muros</button>
+</div>
 <button id="btnIniciar" style="display: none;">Iniciar Partida</button>
 
 <div id="tablero"></div>
@@ -83,6 +89,8 @@
   let playerId = null;
   let conectado = false;
   let dejarDeEscuchar = null;
+  let salaActual = null; // último estado recibido
+  const modeloActual = () => salaActual?.modelo || "clasico";
 
   const roomInput = document.getElementById("roomInput");
   const joinBtn = document.getElementById("joinBtn");
@@ -142,7 +150,8 @@
 
   function salaNueva() {
     return {
-      grid: crearGridInicial(),
+      modelo: "clasico",
+      grid: crearGridInicial("clasico"),
       turno: 1,
       movimientos: 5,
       turnStart: window.ahora(),
@@ -228,6 +237,8 @@
       const data = snapshot.val();
       if (!data) return;
 
+      salaActual = data;
+
       const mio = data.jugadores?.[playerId];
       if (mio && mio.id !== miId) {
         // Estuvimos desconectados demasiado tiempo y otra persona ocupó el asiento
@@ -246,14 +257,6 @@
     });
   }
 
-  // -------------------- GRID --------------------
-  function crearGridInicial() {
-    const grid = Array(10).fill().map(() => Array(10).fill(0));
-    grid[0][0] = 1;      // Jugador A (Azul) en esquina superior izquierda
-    grid[9][9] = 2;      // Jugador B (Rojo) en esquina inferior derecha
-    return grid;
-  }
-
   // -------------------- ENVIAR ESTADO --------------------
   // Solo se guarda si la partida sigue en el turno que veía el jugador. Así una
   // jugada que llega tarde no pisa el turno siguiente.
@@ -269,16 +272,23 @@
   };
 
   // -------------------- INICIAR / REINICIAR --------------------
-  function prepararPartida(gameStarted) {
+  // crearGridInicial y limpiarGrid están en script.js
+  function prepararPartida(gameStarted, grid, modelo) {
     if (playerId !== "A" || !roomCode) return;
 
     update(ref(db, "rooms/" + roomCode), {
-      grid: crearGridInicial(),
+      modelo,
+      grid,
       turno: 1,
       movimientos: 5,
       turnStart: window.ahora(),
       gameStarted
     });
+  }
+
+  // Vuelve a la sala con un tablero nuevo; con muros, cada vez es distinto
+  function prepararTablero(modelo) {
+    prepararPartida(false, crearGridInicial(modelo), modelo);
   }
 
   // -------------------- BOTONES --------------------
@@ -302,13 +312,20 @@
     }
   });
 
-  document.getElementById("btnIniciar").addEventListener("click", () => prepararPartida(true));
-  document.getElementById("btnReiniciar").addEventListener("click", () => prepararPartida(false));
+  document.getElementById("btnIniciar").addEventListener("click", () => {
+    if (salaActual) prepararPartida(true, limpiarGrid(salaActual.grid), modeloActual());
+  });
+  document.getElementById("btnReiniciar").addEventListener("click", () => prepararTablero(modeloActual()));
+  document.getElementById("modeloClasico").addEventListener("click", () => prepararTablero("clasico"));
+  document.getElementById("modeloMuros").addEventListener("click", () => {
+    if (modeloActual() !== "muros") prepararTablero("muros");
+  });
+  document.getElementById("otrosMuros").addEventListener("click", () => prepararTablero("muros"));
 
 </script>
 
 <!-- 🔹 JUEGO -->
-<script src="script.js?v=4"></script>
+<script src="script.js?v=5"></script>
 
 </body>
 </html>

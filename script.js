@@ -9,6 +9,7 @@ const rojoTexto = document.getElementById("rojoTexto");
 const neutrasTexto = document.getElementById("neutrasTexto");
 
 const size = 10;
+const MURO = 3; // casilla que nadie puede ocupar; hace de borde del tablero
 
 // ---------------- ESTADO ----------------
 let grid = [];
@@ -18,6 +19,7 @@ let movimientos = 5;
 let gameStarted = false;
 
 let jugadores = {};
+let modelo = "clasico"; // "clasico" o "muros"
 
 const DURACION_TURNO = 10;
 // Si el jugador del turno se ha desconectado, el rival pasa el turno tras este margen
@@ -33,6 +35,91 @@ function esMiTurno() {
   if (!gameStarted) return false;
   return (window.playerId === "A" && turno === 1) ||
          (window.playerId === "B" && turno === 2);
+}
+
+// ---------------- MODELOS DE TABLERO ----------------
+function ponerBases(t) {
+  t[0][0] = 1;                 // Jugador A (Azul), esquina superior izquierda
+  t[size - 1][size - 1] = 2;   // Jugador B (Rojo), esquina inferior derecha
+  return t;
+}
+
+function gridVacio() {
+  return Array(size).fill().map(() => Array(size).fill(0));
+}
+
+function crearGridInicial(modeloElegido) {
+  return ponerBases(modeloElegido === "muros" ? crearMuros() : gridVacio());
+}
+
+// Mismo tablero (con sus muros) y solo las dos bases ocupadas
+function limpiarGrid(t) {
+  return ponerBases(t.map((fila) => fila.map((c) => (c === MURO ? MURO : 0))));
+}
+
+const azar = (n) => Math.floor(Math.random() * n);
+
+// Muros al azar: tramos de 1 a 3 casillas, cada uno con su gemelo girado 180°
+// para que el tablero sea igual visto desde las dos esquinas.
+function crearMuros() {
+  const objetivo = 10 + 2 * azar(4); // entre 10 y 16 casillas
+  let t = gridVacio();
+  let puestas = 0;
+
+  for (let intento = 0; intento < 300 && puestas < objetivo; intento++) {
+    const prueba = structuredClone(t);
+    let x = azar(size);
+    let y = azar(size);
+    let nuevas = 0;
+    const largo = Math.min(1 + azar(3), (objetivo - puestas) / 2);
+
+    for (let k = 0; k < largo; k++) {
+      if (x < 0 || x >= size || y < 0 || y >= size) break;
+      if (prueba[x][y] === 0) nuevas += 2;
+      prueba[x][y] = MURO;
+      prueba[size - 1 - x][size - 1 - y] = MURO;
+      if (azar(2)) x += azar(2) ? 1 : -1;
+      else y += azar(2) ? 1 : -1;
+    }
+
+    if (nuevas > 0 && tableroValido(prueba)) {
+      t = prueba;
+      puestas += nuevas;
+    }
+  }
+
+  return t;
+}
+
+// Bases despejadas, todo comunicado y sin callejones de una sola entrada
+function tableroValido(t) {
+  const libre = (x, y) => x >= 0 && x < size && y >= 0 && y < size && t[x][y] !== MURO;
+  const vecinas = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]
+    .filter(([a, b]) => libre(a, b));
+
+  let libres = 0;
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      const cercaDeBase = Math.min(x + y, 2 * (size - 1) - x - y) <= 2;
+      if (!libre(x, y)) {
+        if (cercaDeBase) return false;
+        continue;
+      }
+      libres++;
+      if (vecinas(x, y).length < 2) return false;
+    }
+  }
+
+  const vistas = new Set(["0,0"]);
+  const cola = [[0, 0]];
+  while (cola.length > 0) {
+    for (const [a, b] of vecinas(...cola.pop())) {
+      if (vistas.has(`${a},${b}`)) continue;
+      vistas.add(`${a},${b}`);
+      cola.push([a, b]);
+    }
+  }
+  return vistas.size === libres;
 }
 
 // ---------------- TABLERO ----------------
@@ -114,28 +201,20 @@ function esProtegida(x, y, jugador, t = grid) {
     return true;
   }
 
-  const esInterior = x > 0 && x < size - 1 && y > 0 && y < size - 1;
+  const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  const vecinas = dirs
+    .map(([dx, dy]) => t[x + dx]?.[y + dy])
+    .filter((c) => c !== undefined && c !== MURO);
 
-  if (esInterior) {
+  if (vecinas.length === 4) {
     // Interior: protegida si tiene 2 en línea del mismo jugador (arriba-abajo o izquierda-derecha)
     let bloqueVertical = t[x - 1][y] === jugador && t[x + 1][y] === jugador;
     let bloqueHorizontal = t[x][y - 1] === jugador && t[x][y + 1] === jugador;
     return bloqueVertical || bloqueHorizontal;
-  } else {
-    // Borde (no esquina): protegida si tiene 2+ de sus vecinos del mismo jugador
-    const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
-    let aliados = 0;
-
-    for (const [dx, dy] of dirs) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx >= 0 && nx < size && ny >= 0 && ny < size) {
-        if (t[nx][ny] === jugador) aliados++;
-      }
-    }
-
-    return aliados >= 2;
   }
+
+  // Junto a un borde o un muro: protegida si tiene 2+ vecinas del mismo jugador
+  return vecinas.filter((c) => c === jugador).length >= 2;
 }
 
 function puedeConquistar(x, y, jugador) {
@@ -182,7 +261,7 @@ function capturarCeldas(jugador) {
 
             // Verificar N casillas (enemiga o neutra) en el medio
             for (let k = 0; k < n; k++) {
-              if (grid[i + n + k][j] === jugador) esValido = false;
+              if (grid[i + n + k][j] === jugador || grid[i + n + k][j] === MURO) esValido = false;
             }
 
             // Verificar N amigos abajo
@@ -213,7 +292,7 @@ function capturarCeldas(jugador) {
 
             // Verificar N casillas (enemiga o neutra) en el medio
             for (let k = 0; k < n; k++) {
-              if (grid[i][j + n + k] === jugador) esValido = false;
+              if (grid[i][j + n + k] === jugador || grid[i][j + n + k] === MURO) esValido = false;
             }
 
             // Verificar N amigos a la derecha
@@ -265,7 +344,7 @@ function capturarZonasEncerradas() {
                 // Es una celda neutra sin visitar, agregamos a la cola
                 visitadas[nx][ny] = true;
                 cola.push([nx, ny]);
-              } else if (grid[nx][ny] !== 0) {
+              } else if (grid[nx][ny] === 1 || grid[nx][ny] === 2) {
                 // Es una celda de jugador, registramos qué jugador la rodea
                 jugadoresAdyacentes.add(grid[nx][ny]);
                 borde.add(`${nx},${ny}`); // Guardamos coordenadas como string
@@ -322,7 +401,7 @@ function calcularAlcance(jugador) {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
         // Expansión a neutras y conquista de rivales sin proteger
-        if (t[x][y] !== jugador &&
+        if (t[x][y] !== jugador && t[x][y] !== MURO &&
             (es(x - 1, y) || es(x + 1, y) || es(x, y - 1) || es(x, y + 1)) &&
             (t[x][y] === 0 || !esProtegida(x, y, t[x][y], t))) {
           ocupar(x, y);
@@ -337,6 +416,12 @@ function calcularAlcance(jugador) {
                   !es(x + (2 * n + k) * dx, y + (2 * n + k) * dy)) extremos = false;
             }
             if (!extremos) continue;
+
+            let hayMuro = false;
+            for (let k = n; k < 2 * n; k++) {
+              if (t[x + k * dx][y + k * dy] === MURO) hayMuro = true;
+            }
+            if (hayMuro) continue;
 
             for (let k = n; k < 2 * n; k++) {
               if (!es(x + k * dx, y + k * dy)) ocupar(x + k * dx, y + k * dy);
@@ -373,6 +458,7 @@ function actualizarColor(celda, x, y) {
 
   if (grid[x][y] === 1) celda.classList.add("jugador1");
   if (grid[x][y] === 2) celda.classList.add("jugador2");
+  celda.classList.toggle("muro", grid[x][y] === MURO);
 }
 
 let gridPintado = null;     // lo que se ve ahora en pantalla
@@ -389,7 +475,7 @@ function actualizarTableroVisual() {
       actualizarColor(celda, x, y);
 
       const antes = gridPintado ? gridPintado[x][y] : 0;
-      if (grid[x][y] !== 0 && grid[x][y] !== antes) {
+      if (grid[x][y] !== 0 && grid[x][y] !== MURO && grid[x][y] !== antes) {
         cambiadas.push(celda);
         if (antes !== 0) hayRobo = true;
       }
@@ -483,7 +569,8 @@ function contarCeldas() {
   const celdas = grid.flat();
   const azul = celdas.filter((c) => c === 1).length;
   const rojo = celdas.filter((c) => c === 2).length;
-  return { azul, rojo, neutras: size * size - azul - rojo };
+  const neutras = celdas.filter((c) => c === 0).length;
+  return { azul, rojo, neutras };
 }
 
 function tableroLleno() {
@@ -535,6 +622,15 @@ function actualizarBotones() {
   mostrarCabecera(gameStarted || terminada);
   document.getElementById("datosTurno").style.display = terminada ? "none" : "";
 
+  // Modelo de tablero: lo elige A antes de empezar; B ve cuál es
+  const enSala = !gameStarted && !terminada;
+  document.getElementById("modelos").hidden = !(soyA && enSala);
+  document.getElementById("modeloClasico").setAttribute("aria-pressed", modelo === "clasico");
+  document.getElementById("modeloMuros").setAttribute("aria-pressed", modelo === "muros");
+  document.getElementById("otrosMuros").hidden = modelo !== "muros";
+  document.getElementById("modeloTexto").innerText = !soyA && enSala
+    ? `Tablero: ${modelo === "muros" ? "muros al azar" : "clásico"}` : "";
+
   // Iniciar: solo A y antes de empezar. Reiniciar: solo A, durante o al acabar.
   btnIniciar.style.display = soyA && !gameStarted && !terminada ? "inline-block" : "none";
   btnIniciar.disabled = faltaRival || !rival.online;
@@ -574,6 +670,7 @@ window.renderGame = function(data) {
 
   gameStarted = data.gameStarted ?? false;
   jugadores = data.jugadores || {};
+  modelo = data.modelo || "clasico";
 
   if (!gameStarted) tiempoTexto.innerText = `${DURACION_TURNO} s`;
 
@@ -583,6 +680,8 @@ window.renderGame = function(data) {
 window.perderAsiento = function() {
   gameStarted = false;
   mostrarCabecera(false);
+  document.getElementById("modelos").hidden = true;
+  document.getElementById("modeloTexto").innerText = "";
   document.body.className = "";
   document.getElementById("btnIniciar").style.display = "none";
   document.getElementById("btnReiniciar").style.display = "none";
