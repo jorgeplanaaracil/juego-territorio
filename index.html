@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#f4f5fa">
 
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 
 <body>
@@ -21,6 +21,7 @@
 <div id="sala">
   <input id="roomInput" placeholder="Código sala (1234)" maxlength="4" inputmode="numeric" aria-label="Código de sala">
   <button id="joinBtn">Unirse / Crear</button>
+  <button id="btnMaquina">🤖 Jugar contra la máquina</button>
   <p><span id="roomTexto">Sala: -</span> · <span id="playerTexto">Jugador: -</span></p>
 </div>
 
@@ -41,7 +42,12 @@
 <p id="ganadorTexto" aria-live="polite"></p>
 <p id="statusTexto"></p>
 <p id="modeloTexto"></p>
-<div id="modelos" role="group" aria-label="Modelo de tablero" hidden>
+<div id="niveles" class="opciones" role="group" aria-label="Dificultad" hidden>
+  <button data-nivel="facil">Fácil</button>
+  <button data-nivel="normal">Normal</button>
+  <button data-nivel="dificil">Difícil</button>
+</div>
+<div id="modelos" class="opciones" role="group" aria-label="Modelo de tablero" hidden>
   <button id="modeloClasico">Clásico</button>
   <button id="modeloMuros">Muros al azar</button>
   <button id="otrosMuros" hidden>Cambiar muros</button>
@@ -181,6 +187,7 @@
 
   async function salirDeSala() {
     if (!playerId) return;
+    salaActual = null;
     dejarDeEscuchar?.();
     const asiento = refAsiento();
     playerId = null;
@@ -193,8 +200,11 @@
     });
   }
 
+  window.salirDeSala = salirDeSala;
+
   // -------------------- JOIN ROOM --------------------
   async function joinRoom(code) {
+    window.salirDeMaquina();
     await salirDeSala();
 
     const roomRef = ref(db, "rooms/" + code);
@@ -325,7 +335,8 @@
 </script>
 
 <!-- 🔹 JUEGO -->
-<script src="script.js?v=7"></script>
+<script src="script.js?v=8"></script>
+<script src="maquina.js?v=8"></script>
 
 </body>
 </html>

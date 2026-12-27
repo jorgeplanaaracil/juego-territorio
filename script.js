@@ -20,6 +20,10 @@ let gameStarted = false;
 
 let jugadores = {};
 let modelo = "clasico"; // "clasico" o "muros"
+let contraMaquina = false; // partida local, ver maquina.js
+
+// La página la cambia por la hora del servidor cuando carga Firebase
+window.ahora = window.ahora || Date.now;
 
 const DURACION_TURNO = 10;
 // Si el jugador del turno se ha desconectado, el rival pasa el turno tras este margen
@@ -145,41 +149,43 @@ for (let i = 0; i < size; i++) {
       if (!esMiTurno()) return;
       if (tiempoRestanteMs() <= 0) return;
 
-      const x = +celda.dataset.x;
-      const y = +celda.dataset.y;
-
-      // LÓGICA DE MOVIMIENTO: EXPANSIÓN O CONQUISTA
-      if (esExpandible(x, y, turno)) {
-        if (movimientos <= 0) return;
-        grid[x][y] = turno;
-        movimientos--;
-      }
-      else if (puedeConquistar(x, y, turno)) {
-        if (movimientos < 2) return;
-        grid[x][y] = turno;
-        movimientos -= 2;
-      }
-      else {
-        return;
-      }
-
-      capturarCeldas(turno);
-      capturarZonasEncerradas();
-
-      const turnoVisto = turnStart;
-
-      if (tableroLleno()) {
-        gameStarted = false;
-      } else if (movimientos === 0) {
-        siguienteTurno();
-      }
-
-      pintarEstado();
-      enviarEstado(turnoVisto);
+      jugar(+celda.dataset.x, +celda.dataset.y);
     });
 
     tablero.appendChild(celda);
   }
+}
+
+// ---------------- JUGADA ----------------
+// Juega una casilla con el jugador del turno. Devuelve false si no se puede.
+function jugar(x, y) {
+  if (esExpandible(x, y, turno)) {
+    if (movimientos <= 0) return false;
+    grid[x][y] = turno;
+    movimientos--;
+  } else if (puedeConquistar(x, y, turno)) {
+    if (movimientos < 2) return false;
+    grid[x][y] = turno;
+    movimientos -= 2;
+  } else {
+    return false;
+  }
+
+  capturarCeldas(turno);
+  capturarZonasEncerradas();
+  asignarZonasSeguras();
+
+  const turnoVisto = turnStart;
+
+  if (tableroLleno()) {
+    gameStarted = false;
+  } else if (movimientos === 0) {
+    siguienteTurno();
+  }
+
+  pintarEstado();
+  enviarEstado(turnoVisto);
+  return true;
 }
 
 // ---------------- EXPANSIÓN ----------------
@@ -377,8 +383,6 @@ function capturarZonasEncerradas() {
       }
     }
   }
-
-  asignarZonasSeguras();
 }
 
 // ---------------- ZONAS SEGURAS ----------------
@@ -500,7 +504,7 @@ tablero.addEventListener("animationend", (e) => e.target.classList.remove("impac
 
 // ---------------- UI ----------------
 function actualizarUI() {
-  turnoTexto.innerText = esMiTurno() ? "Tu turno" : "Turno del rival";
+  turnoTexto.innerText = esMiTurno() ? "Tu turno" : contraMaquina ? "Turno de la máquina" : "Turno del rival";
   movimientosTexto.innerText = `${movimientos} mov.`;
   
   // Actualizar color de fondo según turno (solo si el juego ha comenzado)
@@ -519,6 +523,7 @@ function tiempoRestanteMs() {
 
 setInterval(() => {
   if (!gameStarted) return;
+  if (contraMaquina && document.hidden) return; // en pausa
 
   const restante = tiempoRestanteMs();
   const segundos = Math.min(DURACION_TURNO, Math.max(0, Math.ceil(restante / 1000)));
@@ -547,6 +552,8 @@ async function cambiarTurno() {
 }
 
 async function enviarEstado(turnoVisto) {
+  if (contraMaquina) return; // la partida está solo en este dispositivo
+
   let guardado = false;
   try {
     guardado = await window.sendGameState({
@@ -594,9 +601,9 @@ function actualizarMarcador() {
   if (neutras > 0) {
     ganadorTexto.innerText = "";
   } else if (azul > rojo) {
-    ganadorTexto.innerText = "🎉 ¡Gana Azul (Jugador A)!";
+    ganadorTexto.innerText = contraMaquina ? "🎉 ¡Has ganado!" : "🎉 ¡Gana Azul (Jugador A)!";
   } else if (rojo > azul) {
-    ganadorTexto.innerText = "🎉 ¡Gana Rojo (Jugador B)!";
+    ganadorTexto.innerText = contraMaquina ? "🤖 Gana la máquina" : "🎉 ¡Gana Rojo (Jugador B)!";
   } else {
     ganadorTexto.innerText = "🤝 ¡Empate!";
   }
@@ -625,6 +632,7 @@ function actualizarBotones() {
   // Modelo de tablero: lo elige A antes de empezar; B ve cuál es
   const enSala = !gameStarted && !terminada;
   document.getElementById("modelos").hidden = !(soyA && enSala);
+  document.getElementById("niveles").hidden = !(contraMaquina && enSala);
   document.getElementById("modeloClasico").setAttribute("aria-pressed", modelo === "clasico");
   document.getElementById("modeloMuros").setAttribute("aria-pressed", modelo === "muros");
   document.getElementById("otrosMuros").hidden = modelo !== "muros";
@@ -655,6 +663,7 @@ function pintarEstado() {
   actualizarUI();
   actualizarMarcador();
   actualizarBotones();
+  avisarMaquina();
 }
 
 // ---------------- FIREBASE SYNC ----------------
@@ -677,13 +686,20 @@ window.renderGame = function(data) {
   pintarEstado();
 };
 
-window.perderAsiento = function() {
+// Deja la pantalla como antes de entrar en una partida
+function ocultarControles() {
   gameStarted = false;
   mostrarCabecera(false);
-  document.getElementById("modelos").hidden = true;
-  document.getElementById("modeloTexto").innerText = "";
   document.body.className = "";
+  document.getElementById("modelos").hidden = true;
+  document.getElementById("niveles").hidden = true;
+  document.getElementById("modeloTexto").innerText = "";
+  ganadorTexto.innerText = "";
   document.getElementById("btnIniciar").style.display = "none";
   document.getElementById("btnReiniciar").style.display = "none";
+}
+
+window.perderAsiento = function() {
+  ocultarControles();
   document.getElementById("statusTexto").innerText = "Otra persona ha ocupado tu sitio en la sala";
 };

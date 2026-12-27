@@ -186,7 +186,12 @@ input:focus-visible {
   color: var(--texto-suave);
 }
 
-#modelos {
+#btnMaquina {
+  display: block;
+  margin: 8px auto 0;
+}
+
+.opciones {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -194,12 +199,12 @@ input:focus-visible {
   margin: 8px 0 12px;
 }
 
-#modelos button {
+.opciones button {
   padding: 8px 10px;
   font-size: 15px;
 }
 
-#modelos button[aria-pressed="true"] {
+.opciones button[aria-pressed="true"] {
   border-color: var(--texto);
   background-color: var(--texto);
   color: white;
