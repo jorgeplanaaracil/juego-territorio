@@ -6,6 +6,13 @@
   --muro: #a3a9ba;
   --destello: #ffd866;
 
+  /* borde inferior de cada bloque */
+  --azul-relieve: #4576cf;
+  --rojo-relieve: #cf5e5e;
+  --neutra-relieve: #d6dae6;
+  --muro-relieve: #7d8498;
+  --destello-relieve: #d9a92b;
+
   --texto: #33384a;
   --texto-suave: #5b6176;
   --texto-azul: #0a1f47;
@@ -57,7 +64,7 @@ body.turno-2 {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   grid-template-rows: repeat(10, 1fr);
-  gap: 4px;
+  gap: 3px;
 
   width: 95vmin;
   height: 95vmin;
@@ -71,29 +78,36 @@ body.turno-2 {
 /* 🔹 CELDAS */
 .celda {
   background-color: var(--neutra);
-  border-radius: 30%;
+  border-radius: 6px;
+  box-shadow: inset 0 -4px var(--relieve, var(--neutra-relieve));
   touch-action: manipulation;
-  transition: transform 0.1s, background-color 0.2s;
+  transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
 }
 
+/* se hunde al pulsar */
 .celda:active {
-  transform: scale(0.92);
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px var(--relieve, var(--neutra-relieve));
 }
 
 .jugador1 {
+  --relieve: var(--azul-relieve);
   background-color: var(--azul);
 }
 
 .jugador2 {
+  --relieve: var(--rojo-relieve);
   background-color: var(--rojo);
 }
 
 .celda.muro {
+  --relieve: var(--muro-relieve);
   background-color: var(--muro);
 }
 
 .celda.muro:active {
   transform: none;
+  box-shadow: inset 0 -4px var(--relieve);
 }
 
 /* 🔹 captura: destello y sacudida */
@@ -104,8 +118,8 @@ body.turno-2 {
 }
 
 @keyframes impacto {
-  0%   { transform: none; background-color: var(--destello); }
-  25%  { transform: translateX(-10%) scale(1.15); background-color: var(--destello); }
+  0%   { transform: none; background-color: var(--destello); box-shadow: inset 0 -4px var(--destello-relieve); }
+  25%  { transform: translateX(-10%) scale(1.15); background-color: var(--destello); box-shadow: inset 0 -4px var(--destello-relieve); }
   50%  { transform: translateX(10%) scale(1.15); }
   75%  { transform: translateX(-5%); }
   100% { transform: none; }
@@ -197,6 +211,7 @@ input:focus-visible {
   background-color: var(--azul);
   color: var(--texto-azul);
   font-weight: bold;
+  box-shadow: inset 0 -4px var(--azul-relieve);
 }
 
 #btnIniciar:disabled {
@@ -204,6 +219,7 @@ input:focus-visible {
   background-color: var(--neutra);
   color: var(--texto-suave);
   font-weight: normal;
+  box-shadow: none;
   cursor: default;
 }
 
