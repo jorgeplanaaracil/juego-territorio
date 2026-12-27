@@ -1,53 +1,95 @@
+/* 🔹 colores del juego: para cambiar el estilo basta con tocar esto */
+:root {
+  --azul: #6c9df2;
+  --rojo: #f28585;
+  --neutra: #eceef4;
+  --muro: #a3a9ba;
+  --destello: #ffd866;
+
+  --texto: #33384a;
+  --texto-suave: #5b6176;
+  --texto-azul: #0a1f47;
+  --texto-rojo: #4a0c0c;
+
+  --fondo: #f4f5fa;
+  --fondo-azul: #e0ebff;
+  --fondo-rojo: #ffe3e3;
+  --tarjeta: #ffffff;
+  --borde: #ccd1de;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
-  font-family: Arial;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   text-align: center;
   margin: 0;
-  padding: 10px;
+  padding: 10px 0;
+  min-height: 100vh;
+
+  color: var(--texto);
+  background-color: var(--fondo);
+  transition: background-color 0.6s ease;
 
   /* 🔹 mejora móvil */
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
-
-  transition: background-color 0.6s ease;
 }
 
-/* 🔹 TABLERO RESPONSIVE */
+[hidden] {
+  display: none !important;
+}
+
+/* 🔹 fondo según el turno */
+body.turno-1 {
+  background-color: var(--fondo-azul);
+}
+
+body.turno-2 {
+  background-color: var(--fondo-rojo);
+}
+
+/* 🔹 TABLERO: siempre 10 columnas, sobre una tarjeta blanca */
 #tablero {
   display: grid;
-
-  /* 🔥 clave: siempre 10 columnas */
   grid-template-columns: repeat(10, 1fr);
+  grid-template-rows: repeat(10, 1fr);
+  gap: 4px;
 
-  /* 🔥 ocupa pantalla sin romper proporción */
   width: 95vmin;
   height: 95vmin;
+  margin: 10px auto 14px;
+  padding: 8px;
 
-  margin: 10px auto;
-  gap: 4px;
+  background-color: var(--tarjeta);
+  border-radius: 16px;
 }
 
 /* 🔹 CELDAS */
 .celda {
-  width: 100%;
-  height: 100%;
-
-  background-color: lightgray;
-
-  /* 🔥 mejora táctil */
+  background-color: var(--neutra);
+  border-radius: 30%;
   touch-action: manipulation;
-
-  /* 🔥 efecto visual */
   transition: transform 0.1s, background-color 0.2s;
 }
 
-/* 🔹 feedback al tocar */
 .celda:active {
-  transform: scale(0.95);
+  transform: scale(0.92);
+}
+
+.jugador1 {
+  background-color: var(--azul);
+}
+
+.jugador2 {
+  background-color: var(--rojo);
 }
 
 .celda.muro {
-  background-color: #444;
+  background-color: var(--muro);
 }
 
 .celda.muro:active {
@@ -62,8 +104,8 @@ body {
 }
 
 @keyframes impacto {
-  0%   { transform: none; background-color: white; }
-  25%  { transform: translateX(-10%) scale(1.15); background-color: white; }
+  0%   { transform: none; background-color: var(--destello); }
+  25%  { transform: translateX(-10%) scale(1.15); background-color: var(--destello); }
   50%  { transform: translateX(10%) scale(1.15); }
   75%  { transform: translateX(-5%); }
   100% { transform: none; }
@@ -73,25 +115,17 @@ body {
   .celda.impacto { animation: none; }
 }
 
-/* 🔹 jugadores */
-.jugador1 {
-  background-color: blue;
-}
-
-.jugador2 {
-  background-color: red;
-}
-
 /* 🔹 sala y mensajes */
 #sala p,
 #statusTexto,
 #modeloTexto,
 #ganadorTexto {
-  margin: 8px 0;
+  margin: 10px 0;
 }
 
-#statusTexto {
-  color: #555;
+#statusTexto,
+#modeloTexto {
+  color: var(--texto-suave);
 }
 
 #ganadorTexto {
@@ -105,31 +139,72 @@ body {
   display: none;
 }
 
+/* 🔹 botones y código de sala */
+button,
+input {
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid var(--borde);
+  border-radius: 12px;
+  background-color: var(--tarjeta);
+  color: var(--texto);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--texto);
+  outline-offset: 2px;
+}
+
+#roomInput {
+  width: 185px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#roomInput::placeholder {
+  color: var(--texto-suave);
+}
+
 #modelos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
   margin: 8px 0 12px;
 }
 
 #modelos button {
-  padding: 10px 12px;
+  padding: 8px 10px;
   font-size: 15px;
-  border: 2px solid #bbb;
-  border-radius: 6px;
-  background-color: white;
-  color: #222;
-  cursor: pointer;
 }
 
 #modelos button[aria-pressed="true"] {
-  border-color: #222;
-  background-color: #222;
+  border-color: var(--texto);
+  background-color: var(--texto);
   color: white;
 }
 
-#btnIniciar,
-#btnReiniciar {
-  padding: 10px 20px;
-  font-size: 16px;
-  cursor: pointer;
+#btnIniciar {
+  padding: 8px 24px;
+  border-color: var(--azul);
+  background-color: var(--azul);
+  color: var(--texto-azul);
+  font-weight: bold;
+}
+
+#btnIniciar:disabled {
+  border-color: var(--borde);
+  background-color: var(--neutra);
+  color: var(--texto-suave);
+  font-weight: normal;
+  cursor: default;
 }
 
 /* 🔹 cabecera: mismo ancho que el tablero */
@@ -164,18 +239,17 @@ body {
 /* 🔹 barra de territorio: cada tramo crece según sus casillas */
 #barra {
   display: flex;
-  height: 26px;
-  line-height: 26px;
-  border-radius: 5px;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 14px;
   overflow: hidden;
   font-size: 14px;
   font-weight: bold;
-  color: white;
 }
 
 #barra span {
   flex: 0 1 0;
-  min-width: 28px;
+  min-width: 32px;
   transition: flex-grow 0.4s ease;
 }
 
@@ -184,15 +258,6 @@ body {
   font-size: 0;
 }
 
-#azulTexto { background-color: blue; }
-#neutrasTexto { background-color: lightgray; color: #444; }
-#rojoTexto { background-color: #d00000; }
-
-/* 🔹 fondo dinámico */
-body.turno-1 {
-  background-color: rgba(0, 120, 255, 0.12);
-}
-
-body.turno-2 {
-  background-color: rgba(255, 50, 50, 0.12);
-}
+#azulTexto { background-color: var(--azul); color: var(--texto-azul); }
+#neutrasTexto { background-color: var(--tarjeta); color: var(--texto-suave); }
+#rojoTexto { background-color: var(--rojo); color: var(--texto-rojo); }
