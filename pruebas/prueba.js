@@ -39,17 +39,22 @@ function catapulta(j, giro) {
     <circle cx="20" cy="4" r="3.9" fill="${PIEDRA}" stroke-width="1.3"/></g>`;
 }
 
-// Apunta hacia arriba y se gira hacia la diagonal
+// Ballesta con remates: apunta hacia arriba y se gira hacia la diagonal
 function ballesta(j, dx, dy) {
   const giro = dx < 0 ? (dy > 0 ? 45 : -45) : (dy > 0 ? 135 : -135);
-  const arco = "M4 19Q8 7 20 8Q32 7 36 19";
-  return `<g transform="rotate(${giro} 20 20) translate(20 20) scale(1.5) translate(-20 -20)" fill="none"
-      stroke="${OSCURO[j]}" stroke-linecap="round" stroke-linejoin="round">
-    <path d="${arco}M20 0V36" stroke="#fff" stroke-width="9"/>
-    <path d="M4 19L20 28L36 19" stroke-width="2"/>
-    <path d="M20 8V35" stroke-width="4.5"/>
-    <path d="${arco}" stroke-width="4"/>
-    <path d="M20 -4L26 6H14Z" fill="${OSCURO[j]}" stroke-width="1"/></g>`;
+  const brazo = (d, ancho) =>
+    `<path d="${d}" stroke-width="${ancho + 3}"/><path d="${d}" stroke="${CLARO[j]}" stroke-width="${ancho}"/>`;
+  return `<g transform="rotate(${giro} 20 20) translate(20 20) scale(1.28) translate(-20 -20)" fill="none"
+      stroke="${TRAZO[j]}" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 20L20 29L35 20" stroke-width="1.8"/>
+    ${brazo("M20 36V8", 5.4)}
+    ${brazo("M5 19L20 9L35 19", 4.6)}
+    <circle cx="5" cy="20" r="4.2" fill="${OSCURO[j]}" stroke-width="1.6"/>
+    <circle cx="35" cy="20" r="4.2" fill="${OSCURO[j]}" stroke-width="1.6"/>
+    <path d="M20 9V2" stroke-width="2.4"/>
+    <circle cx="20" cy="11" r="5" fill="${OSCURO[j]}" stroke-width="1.6"/>
+    <circle cx="20" cy="11" r="2.4" fill="${PIEDRA}" stroke-width="1.2"/>
+    <path d="M20 -7L26.5 4H13.5Z" fill="${PIEDRA}" stroke-width="1.6"/></g>`;
 }
 
 const giros = {}; // hacia dónde mira cada catapulta tras disparar
