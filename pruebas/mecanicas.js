@@ -1,7 +1,8 @@
 // ==================== MECÁNICAS (EN PRUEBAS) ====================
 // Reglas del modo castillos con mecánicas. No toca la página: solo calcula.
 // torreon: casilla reforzada. grua: el constructor, que va sobre un torreón y
-// tiende puentes. zapadores: avanzan solos en diagonal.
+// tiende puentes. zapadores: avanzan solos en diagonal. colono: camina hasta una
+// casilla libre y funda una aldea.
 // Los costes están juntos aquí para poder ajustarlos.
 const COSTE = {
   expandir: 1,
@@ -11,7 +12,7 @@ const COSTE = {
   torreon: 1,    // subir de altura 1 a 2
   grua: 1,  // subir de altura 2 a 3
   puente: 1,
-  azar: 1
+  colono: 1
 };
 const MAX_INVISIBLES = 2; // por turno
 const MOVIMIENTOS = 5;
@@ -120,9 +121,10 @@ function nuevaPartida(modelo) {
     turno: 1,
     mov: MOVIMIENTOS,
     puenteHecho: false,
-    azarUsado: false,
+    colonoUsado: false,
     invisibles: 0,
     puentes: [],                                     // { x, y } torreón, { a, b } otro lado, c dueño
+    aldeas: [],                                      // casillas fundadas por colonos
     rastro: [],                                      // camino de los zapadores, casilla a casilla
     fin: false
   };
@@ -136,7 +138,8 @@ const copiar = (S) => ({
   diag: { ...S.diag },
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
-  rastro: S.rastro.slice()
+  rastro: S.rastro.slice(),
+  aldeas: S.aldeas.slice()
 });
 
 // Lo que ve un jugador: las invisibles del rival parecen libres
@@ -316,17 +319,49 @@ function pasoDiagonal(S, x, y, dx, dy, j) {
 const direccionesDiagonal = (S, x, y, j) =>
   DIAGS.filter(([dx, dy]) => S.g[x + dx]?.[y + dy] === 0 && pasoDiagonal(S, x, y, dx, dy, j));
 
+// Adónde puede llegar andando un colono de j, según lo que ve su jugador. Sale de
+// su castillo y pisa solo casillas libres: ni agua ni castillo rival. No sale de
+// una invisible propia, porque la delataría. Devuelve caminos [salida, ..., destino].
+function caminosColono(V, j) {
+  const previa = new Map();
+  const cola = [];
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (V.g[x][y] === j && !V.inv[x][y]) {
+        previa.set(clave(x, y), null);
+        cola.push([x, y]);
+      }
+    }
+  }
+  const destinos = [];
+  for (let i = 0; i < cola.length; i++) {
+    const [x, y] = cola[i];
+    for (const [dx, dy] of DIRS) {
+      const a = x + dx, b = y + dy;
+      if (V.g[a]?.[b] !== 0 || previa.has(clave(a, b))) continue;
+      previa.set(clave(a, b), [x, y]);
+      cola.push([a, b]);
+      destinos.push([a, b]);
+    }
+  }
+  // Mejor lejos que pegado al castillo: para eso ya está ampliarlo
+  const lejos = destinos.filter(([x, y]) => !toca(V.g, x, y, j));
+  return (lejos.length > 0 ? lejos : destinos).map((d) => {
+    const camino = [d];
+    while (previa.get(clave(...camino[0]))) camino.unshift(previa.get(clave(...camino[0])));
+    return camino;
+  });
+}
+
 // Todas las jugadas legales del jugador del turno, según lo que ve (usar con vistaDe)
 function jugadas(V, permitidas = null) {
   const j = V.turno;
   const puede = (tipo, coste) => V.mov >= coste && (!permitidas || permitidas.includes(tipo));
   const lista = [];
-  let libres = 0;
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       const c = V.g[x][y];
       if (c === 0) {
-        libres++;
         if (!toca(V.g, x, y, j)) continue;
         if (V.mov >= COSTE.expandir) lista.push({ t: "expandir", x, y, c: COSTE.expandir });
         if (V.invisibles < MAX_INVISIBLES && puede("invisible", COSTE.invisible)) lista.push({ t: "invisible", x, y, c: COSTE.invisible });
@@ -348,23 +383,31 @@ function jugadas(V, permitidas = null) {
       }
     }
   }
-  if (!V.azarUsado && libres > 0 && puede("azar", COSTE.azar)) lista.push({ t: "azar", c: COSTE.azar });
+  if (!V.colonoUsado && puede("colono", COSTE.colono) && caminosColono(V, j).length > 0) lista.push({ t: "colono", c: COSTE.colono });
   return lista;
 }
 
 // Hace la jugada (ya comprobada) y devuelve lo que ha pasado
 function hacer(S, a) {
   const j = S.turno;
-  const r = { descubierta: null, caida: null };
+  const r = { descubierta: null, camino: null };
   S.mov -= a.c;
 
-  if (a.t === "azar") {
-    const libres = [];
-    for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (S.g[x][y] === 0) libres.push([x, y]);
-    S.azarUsado = true;
-    if (libres.length > 0) {
-      r.caida = libres[azar(libres.length)];
-      tomar(S, ...r.caida, j);
+  if (a.t === "colono") {
+    const caminos = caminosColono(vistaDe(S, j), j);
+    S.colonoUsado = true;
+    if (caminos.length > 0) {
+      r.camino = caminos[azar(caminos.length)];
+      const choque = r.camino.findIndex(([x, y]) => S.inv[x][y] && S.g[x][y] === 3 - j);
+      if (choque >= 0) {
+        r.camino = r.camino.slice(0, choque + 1);
+        r.descubierta = r.camino[choque];
+        S.inv[r.descubierta[0]][r.descubierta[1]] = 0;
+      } else {
+        const [x, y] = r.camino[r.camino.length - 1];
+        tomar(S, x, y, j);
+        S.aldeas.push({ x, y, c: j });
+      }
     }
   } else if (a.t === "torreon" || a.t === "grua") {
     S.h[a.x][a.y]++;
@@ -401,6 +444,7 @@ function resolver(S, j, seguras = true) {
   const unidas = (p) => S.g[p.x][p.y] === p.c && S.g[p.a][p.b] === p.c;
   S.puentes = S.puentes.filter((p) => unidas(p) && S.h[p.x][p.y] >= 2);
   S.rastro = S.rastro.filter(unidas);
+  S.aldeas = S.aldeas.filter((v) => S.g[v.x][v.y] === v.c);
 
   if (!S.g.some((f) => f.includes(0))) {
     S.fin = true;
@@ -411,7 +455,7 @@ function resolver(S, j, seguras = true) {
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
   const j = 3 - S.turno;
-  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, azarUsado: false, invisibles: 0 });
+  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, invisibles: 0 });
   const r = { crecida: null, descubierta: null };
   const d = S.diag[j];
   if (!d) return r;
@@ -435,7 +479,7 @@ function pasarTurno(S) {
 
 // ---------------- MÁQUINA ----------------
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, azar: 1.2, invisible: 1.2 };
+const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, invisible: 1.2 };
 
 function valorarM(S, j) {
   let nota = 0, dif = 0, libres = 0;
@@ -501,9 +545,9 @@ function pensarM(S, ancho = 3, permitidas = null) {
       if (nodo.V.fin) continue;
       for (const a of jugadas(nodo.V, permitidas)) {
         const V = copiar(nodo.V);
-        if (a.t === "azar") {
+        if (a.t === "colono") {
           V.mov -= a.c; // no sabe dónde caerá: lo valora como casilla y media
-          V.azarUsado = true;
+          V.colonoUsado = true;
         } else {
           V.mov -= a.c;
           if (a.t === "torreon" || a.t === "grua") V.h[a.x][a.y]++;
@@ -518,7 +562,7 @@ function pensarM(S, ancho = 3, permitidas = null) {
           }
           resolver(V, j, false);
         }
-        const extra = (nodo.extra || 0) + (a.t === "azar" ? PESOS.azar : 0) + (a.t === "invisible" ? PESOS.invisible : 0);
+        const extra = (nodo.extra || 0) + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "invisible" ? PESOS.invisible : 0);
         const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorarM(V, j) + extra + Math.random() * 0.1 };
         const id = V.g.join() + V.h.join() + V.inv.join() + JSON.stringify(V.diag);
         const destino = V.mov * 2;

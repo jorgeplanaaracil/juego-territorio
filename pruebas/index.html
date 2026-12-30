@@ -20,13 +20,14 @@
 .bajando { animation: bajar 0.6s ease-out; transform-origin: 0 0; }
 @keyframes bajar { from { transform: scaleX(0); } }
 .mini .pico, .icono .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
+.andando { animation: andar 0.35s ease-in-out infinite alternate; }
+@keyframes andar { from { transform: translateY(0); } to { transform: translateY(-3px); } }
 @keyframes picar { from { transform: rotate(-32deg); } to { transform: rotate(12deg); } }
 .ola { animation: mecer 1.6s ease-in-out infinite alternate; }
 @keyframes mecer { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando, .andando { animation: none !important; } }
 .celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
-.celda.ruleta { background-color: var(--destello); }
 #mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 4px 8px; font-size: 14px; line-height: 1.2; border-radius: 14px; }
 #mecanicas .dibujo { display: block; width: 36px; height: 36px; }
@@ -111,7 +112,7 @@
   <button id="bConstructor"><span class="dibujo" aria-hidden="true"></span>Constructor<small></small></button>
   <button id="bZapadores"><span class="dibujo" aria-hidden="true"></span>Zapadores<small></small></button>
   <button id="bInvisible"><span class="dibujo" aria-hidden="true"></span>Invisible<small></small></button>
-  <button id="bDado"><span class="dibujo" aria-hidden="true"></span>Dado<small></small></button>
+  <button id="bColono"><span class="dibujo" aria-hidden="true"></span>Colono<small></small></button>
   <button id="bPasar"><span class="dibujo" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 9L22 20L9 31ZM22 9L35 20L22 31Z" fill="#33384a" stroke="#33384a" stroke-width="3" stroke-linejoin="round"/></svg></span>Pasar turno</button>
 </div>
 <div class="opciones" role="group" aria-label="Partida nueva">
@@ -130,8 +131,8 @@
   <button id="otraVez" autofocus>Jugar otra vez</button>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
-<script src="mecanicas.js?v=9"></script>
-<script src="castillos.js?v=9"></script>
-<script src="prueba.js?v=9"></script>
+<script src="mecanicas.js?v=10"></script>
+<script src="castillos.js?v=10"></script>
+<script src="prueba.js?v=10"></script>
 </body>
 </html>

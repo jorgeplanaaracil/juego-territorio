@@ -86,7 +86,8 @@ function pintar(opciones = {}) {
   boton("bConstructor", COSTE.grua, mio && puedeGrua, herramienta === "grua");
   boton("bZapadores", COSTE.zapadores, mio && !S.diag[1], herramienta === "zapadores");
   boton("bInvisible", COSTE.invisible, mio && S.invisibles < MAX_INVISIBLES, herramienta === "invisible");
-  boton("bDado", COSTE.azar, mio && !S.azarUsado, false);
+  boton("bColono", COSTE.colono, mio && !S.colonoUsado, false);
+  if (mio && caminosColono(V, 1).length === 0) $("bColono").disabled = true; // no puede llegar a ningún sitio
   $("bPasar").disabled = !mio;
 }
 
@@ -164,7 +165,7 @@ function pulsar(x, y) {
 const HECHO = {
   expandir: "", conquistar: "Has abierto brecha.", invisible: "Invisible colocada: solo la ves tú.",
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
-  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", azar: "El dado te da esta casilla."
+  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea."
 };
 
 async function mover(a) {
@@ -172,6 +173,37 @@ async function mover(a) {
   if (r.anulada) return;
   decir(r.descubierta ? "¡Ahí había una invisible del rival! Movimiento perdido, pero la has descubierto." : HECHO[a.t]);
   if (!S.fin && S.turno === 1 && S.mov < 1) terminarTurno();
+}
+
+// El colono camina casilla a casilla y al llegar construye la aldea
+async function viajeColono(j, camino, llega) {
+  const esta = partida;
+  const puntos = camino.map(([x, y]) => centro(x, y));
+  const tramos = puntos.length - 1;
+  const animar = async (ms, dibujo) => {
+    const inicio = performance.now();
+    let k = 0;
+    while (k < 1 && esta === partida) {
+      k = Math.min(1, (performance.now() - inicio) / ms);
+      $("obra").innerHTML = dibujo(k);
+      await espera(16);
+    }
+  };
+
+  let izquierda = false;
+  await animar(Math.min(260 * tramos, 1700), (k) => {
+    const n = Math.min(tramos - 1, Math.floor(k * tramos)), f = k * tramos - n;
+    const [x1, y1] = puntos[n], [x2, y2] = puntos[n + 1];
+    if (x1 !== x2) izquierda = x2 < x1;
+    return `<g transform="translate(${x1 + (x2 - x1) * f} ${y1 + (y2 - y1) * f})">${
+      colono(j, Math.sin(k * tramos * Math.PI * 2), izquierda)}</g>`;
+  });
+  if (llega) {
+    const [x, y] = puntos[tramos];
+    await animar(850, (k) => `<g transform="translate(${x + 7} ${y + 2}) scale(0.85)">${aldea(j, k)}</g>
+      <g transform="translate(${x - 12} ${y + 3}) scale(0.8)">${colono(j, 0, false, -25 + 40 * Math.sin(k * Math.PI * 8))}</g>`);
+  }
+  $("obra").innerHTML = "";
 }
 
 // Los zapadores avanzan picando hasta x,y y dejan detrás la doble línea
@@ -212,19 +244,13 @@ async function cambiarDeTurno() {
 }
 
 async function ejecutar(a) {
-  const antes = a.t === "azar" ? vistaDe(S, 1) : null;
   const estaPartida = partida;
+  const quien = S.turno;
   const r = hacer(S, a);
-  if (antes && r.caida && !sinMovimiento) {
+  if (r.camino && !sinMovimiento) {
     ocupado = true;
-    const libres = celdas.filter((_, i) => antes.g[Math.floor(i / size)][i % size] === 0);
-    for (let k = 0; k < 9; k++) {
-      const c = libres[azar(libres.length)];
-      c.classList.add("ruleta");
-      await espera(70 + k * 14);
-      c.classList.remove("ruleta");
-      if (estaPartida !== partida) return r;
-    }
+    await viajeColono(quien, r.camino, !r.descubierta);
+    if (estaPartida !== partida) return { ...r, anulada: true };
     ocupado = S.turno === 2;
   }
   if (a.t === "puente" && !r.descubierta && !sinMovimiento) {
@@ -252,7 +278,7 @@ async function terminarTurno() {
 const CUENTA = {
   expandir: "", conquistar: "La máquina abre brecha en tu castillo.", invisible: "La máquina ha puesto algo que no ves…",
   zapadores: "La máquina envía zapadores.", torreon: "La máquina levanta un torreón.",
-  grua: "La máquina prepara un constructor.", puente: "¡La máquina tiende un puente!", azar: "La máquina tira el dado."
+  grua: "La máquina prepara un constructor.", puente: "¡La máquina tiende un puente!", colono: "La máquina funda una aldea."
 };
 
 async function turnoMaquina() {
@@ -265,7 +291,7 @@ async function turnoMaquina() {
     const a = plan.shift();
     if (!a) break;
     // Lo que descubre o rellena una jugada puede cambiar el resto del plan
-    const vale = a.t === "azar" || jugadas(vistaDe(S, 2)).some((b) => b.t === a.t && b.x === a.x && b.y === a.y &&
+    const vale = a.t === "colono" || jugadas(vistaDe(S, 2)).some((b) => b.t === a.t && b.x === a.x && b.y === a.y &&
       b.dx === a.dx && b.dy === a.dy && String(b.desde) === String(a.desde));
     if (!vale) {
       plan = [];
@@ -420,7 +446,7 @@ function empezar(modelo) {
   relojEnMarcha = false;
   $("obra").innerHTML = "";
   ocupado = false;
-  celdas.forEach((c) => c.classList.remove("ruleta", "impacto"));
+  celdas.forEach((c) => c.classList.remove("impacto"));
   decir("Eres azul. Pulsa junto a tu castillo para ampliarlo o elige una mecánica.");
   pintar();
 }
@@ -429,11 +455,11 @@ $("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casi
 $("bConstructor").addEventListener("click", () => elegir("grua", "Elige un torreón para poner el constructor, o un constructor para tender un puente."));
 $("bInvisible").addEventListener("click", () => elegir("invisible", "Elige una casilla libre junto a las tuyas."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));
-$("bDado").addEventListener("click", () => {
+$("bColono").addEventListener("click", () => {
   if (ocupado || S.turno !== 1) return;
   relojEnMarcha = true;
   herramienta = apuntando = null;
-  mover({ t: "azar", c: COSTE.azar });
+  mover({ t: "colono", c: COSTE.colono });
 });
 $("bPasar").addEventListener("click", () => {
   if (ocupado || S.turno !== 1 || S.fin) return;
@@ -446,20 +472,21 @@ empezar("clasico");
 
 // ---------------- GUÍA ANIMADA ----------------
 // Cada fotograma: 3 filas de 5 casillas y su explicación, dibujado igual que el juego.
-// a azul, r rojo, # agua, g invisible, T torreón, C constructor, Z zapadores, y ruleta
+// a azul, r rojo, # agua, g invisible, T torreón, C constructor, Z zapadores, A aldea, c colono andando
 const pasoHecho = (x, y, a, b) => ({ x, y, a, b, c: 1 });
 function minijuego(filas, extra = {}) {
   const celda = (f) => filas.map((fila) => [...fila].map(f));
   const V = {
-    g: celda((c) => ("agTCZ".includes(c) ? 1 : c === "r" ? 2 : c === "#" ? MURO : 0)),
+    g: celda((c) => ("agTCZA".includes(c) ? 1 : c === "r" ? 2 : c === "#" ? MURO : 0)),
     h: celda((c) => (c === "T" ? 2 : c === "C" ? 3 : 1)),
     inv: celda((c) => (c === "g" ? 1 : 0)),
-    diag: { 1: null, 2: null }, puentes: [], rastro: [], ...extra
+    diag: { 1: null, 2: null }, puentes: [], rastro: [], aldeas: [], ...extra
   };
+  filas.forEach((f, x) => { if (f.includes("A")) V.aldeas.push({ x, y: f.indexOf("A"), c: 1 }); });
   filas.forEach((f, x) => { if (f.includes("Z")) V.diag[1] = { x, y: f.indexOf("Z"), dx: -1, dy: 1 }; });
   let dibujo = dibujarAgua(V.g) + dibujarCastillos(V);
   filas.forEach((f, x) => {
-    if (f.includes("y")) dibujo += rect(f.indexOf("y") * Z + 2, x * Z + 2, 36, 36, "#ffd866", "#d9a92b", 2, 6);
+    if (f.includes("c")) dibujo += `<g transform="translate(${f.indexOf("c") * Z + 20} ${x * Z + 20})"><g class="andando">${colono(1, -0.7)}</g></g>`;
   });
   return svgCastillos(filas.length, filas[0].length, dibujo);
 }
@@ -477,23 +504,22 @@ const GUIA = [
   { nombre: "Invisible", coste: `${num(COSTE.invisible)} mov.`, gesto: "Botón Invisible y una casilla libre", icono: ["g"],
     dato: `Solo la ves tú. Máximo ${MAX_INVISIBLES} por turno. Se descubre si chocan con ella, si captura o si la subes a torreón.`,
     pasos: [["Colócala junto a tu castillo", ["a....", "aa.rr", "a...r"]], ["Tú la ves así", ["a....", "aagrr", "a...r"]], ["El rival ve tu castillo sin ella", ["a....", "aa.rr", "a...r"]], ["Si intenta ocuparla, pierde el movimiento", ["a....", "aaarr", "a...r"]]] },
-  { nombre: "Dado", coste: `${num(COSTE.azar)} mov.`, gesto: "Botón Dado", icono: null,
-    dato: "Te da una casilla libre al azar, esté donde esté. Una vez por turno.",
-    pasos: [["La ruleta empieza a saltar…", ["a..y.", "a...r", "a..rr"]], ["…de casilla en casilla…", ["a....", "ay..r", "a..rr"]], ["…y se para donde quiere", ["a..a.", "a...r", "a..rr"]]] }
+  { nombre: "Colono", coste: `${num(COSTE.colono)} mov.`, gesto: "Botón Colono: sale solo", icono: null,
+    dato: "Funda una aldea en una casilla libre al azar a la que pueda llegar andando. El agua y el castillo rival le cortan el paso. Uno por turno.",
+    pasos: [["Sale de tu castillo", ["ac...", "a.#..", "a.#.."]], ["Camina por casillas libres", ["a..c.", "a.#..", "a.#.."]], ["Se para donde quiere y funda una aldea", ["a....", "a.#.A", "a.#.."]]] }
 ];
 
-const DADO = `<svg viewBox="0 0 40 40" aria-hidden="true">${rect(3, 3, 34, 34, "#fff", "#33384a", 2, 7)}${
-  [[12, 12], [28, 12], [20, 20], [12, 28], [28, 28]].map(([x, y]) => circulo(x, y, 3, "#33384a", "none", 0)).join("")}</svg>`;
+const COLONO = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(20 21) scale(1.12)">${colono(1, -0.7)}</g></svg>`;
 
 [["bTorreon", ["T"]], ["bConstructor", ["C"]], ["bZapadores", ["Z"]], ["bInvisible", ["g"]]].forEach(([id, filas]) => {
   $(id).querySelector(".dibujo").innerHTML = minijuego(filas);
 });
-$("bDado").querySelector(".dibujo").innerHTML = DADO;
+$("bColono").querySelector(".dibujo").innerHTML = COLONO;
 
 GUIA.forEach((m) => {
   const t = document.createElement("article");
   t.className = "tarjeta";
-  t.innerHTML = `<header><div class="icono">${m.icono ? minijuego(m.icono) : DADO}</div>
+  t.innerHTML = `<header><div class="icono">${m.icono ? minijuego(m.icono) : COLONO}</div>
       <div><h3>${m.nombre}</h3><p class="gesto">${m.gesto}</p></div><span class="coste">${m.coste}</span></header>
     <div class="mini"></div>
     <p class="paso"></p><div class="puntos" aria-hidden="true">${"<i></i>".repeat(m.pasos.length)}</div><p class="dato">${m.dato}</p>`;

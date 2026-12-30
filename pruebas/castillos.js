@@ -61,6 +61,26 @@ function zapador(c, dx, dy, anguloPico = 0) {
     ${circulo(19, 23, 7.6, CLARO[c], TRAZO[c], 2)}${circulo(19, 23, 3.6, PIEDRA, TRAZO[c], 1.3)}</g>`;
 }
 
+// Aldea fundada por un colono, centrada en 0,0. obra: de 0 (solar) a 1 (terminada)
+function aldea(c, obra = 1) {
+  const alto = 13 * Math.min(1, obra / 0.65);
+  return rect(-9, 10 - alto, 18, alto, "#fff4d6", TRAZO[c], 1.8, 1.5) +
+    (obra > 0.5 ? rect(-2.8, 3, 5.6, 7, MADERA_OSCURA, TRAZO[c], 1.2, 1) : "") +
+    (obra > 0.7 ? linea("M-12.5 -2L0 -13L12.5 -2Z", TRAZO[c], 1.8, OSCURO[c]) : "");
+}
+
+// Colono con sombrero y hatillo, centrado en 0,0. paso: de -1 a 1; martillo: ángulo o null
+function colono(c, paso = 0, haciaIzquierda = false, martillo = null) {
+  return `<g transform="translate(0 ${-Math.abs(paso) * 2}) scale(${haciaIzquierda ? -1.15 : 1.15} 1.15)">
+    ${linea(`M-3 7L${-3 + paso * 4} 14M3 7L${3 - paso * 4} 14`, TRAZO[c], 3.4)}
+    ${martillo === null
+      ? linea("M-13 -1L7 -8", MADERA_OSCURA, 2) + circulo(-12, 1, 4.8, MADERA, TRAZO[c], 1.5)
+      : `<g transform="rotate(${martillo} 5 2)">${linea("M5 2L15 -5", MADERA_OSCURA, 2.4)}${linea("M12 -9L18 -1", TRAZO[c], 6)}${linea("M12 -9L18 -1", PIEDRA, 3.4)}</g>`}
+    ${linea("M-7 9Q-8 -3 0 -3Q8 -3 7 9Z", TRAZO[c], 1.8, CLARO[c])}
+    ${circulo(0, -7, 5.6, "#f3cfa5", TRAZO[c], 1.6)}${circulo(3, -7, 0.9, TRAZO[c], "none", 0)}
+    ${linea("M-5 -10Q-4 -16 0 -16Q4 -16 5 -10Z", TRAZO[c], 1.5, MADERA)}${linea("M-9 -10H9", TRAZO[c], 4)}${linea("M-9 -10H9", MADERA, 1.8)}</g>`;
+}
+
 const centro = (x, y) => [y * Z + 20, x * Z + 20];
 
 // Doble línea discontinua entre dos puntos del SVG
@@ -140,6 +160,8 @@ function dibujarCastillos(V, opciones = {}) {
         const p = V.puentes.filter((q) => q.x === x && q.y === y).pop();
         const giro = p ? (p.a < x ? 0 : p.b > y ? 90 : p.a > x ? 180 : 270) : 45;
         piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}${V.h[x][y] === 3 ? constructorPuentes(c, giro) : ""}</g>`;
+      } else if (V.aldeas?.some((v) => v.x === x && v.y === y)) {
+        piezas += `<g transform="translate(${X + 20} ${Y + 21}) scale(0.85)">${aldea(c)}</g>`;
       } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
         const cx = X + 20, cy = Y + 20;
         piezas += rect(cx - 10, cy - 10, 20, 20, OSCURO[c], TRAZO[c], 1.8, 2) +
