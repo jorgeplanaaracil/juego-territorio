@@ -1,14 +1,16 @@
 // ==================== MECÁNICAS (EN PRUEBAS) ====================
-// Reglas del modo con mecánicas. No toca la página: solo calcula.
+// Reglas del modo castillos con mecánicas. No toca la página: solo calcula.
+// torreon: casilla reforzada. grua: el constructor, que va sobre un torreón y
+// tiende puentes. zapadores: avanzan solos en diagonal.
 // Los costes están juntos aquí para poder ajustarlos.
 const COSTE = {
   expandir: 1,
   conquistar: 2,
   invisible: 1.5,
-  diagonal: 2,
-  muralla: 1,    // subir de altura 1 a 2
-  catapulta: 1,  // subir de altura 2 a 3
-  tiro: 1,
+  zapadores: 2,
+  torreon: 1,    // subir de altura 1 a 2
+  grua: 1,  // subir de altura 2 a 3
+  puente: 1,
   azar: 1
 };
 const MAX_INVISIBLES = 2; // por turno
@@ -111,15 +113,17 @@ const clave = (x, y) => x * size + y;
 function nuevaPartida(modelo) {
   return {
     g: crearGridInicial(modelo),                     // 0 libre, 1 azul, 2 rojo, 3 muro
-    h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 muralla, 3 catapulta
+    h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon, 3 grua
     inv: gridVacio(),                                // 1 = invisible para el rival
     diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
     golpe: [],                                       // torres ya golpeadas en este turno
     turno: 1,
     mov: MOVIMIENTOS,
-    disparado: false,
+    puenteHecho: false,
     azarUsado: false,
     invisibles: 0,
+    puentes: [],                                     // { x, y } torreón, { a, b } otro lado, c dueño
+    rastro: [],                                      // camino de los zapadores, casilla a casilla
     fin: false
   };
 }
@@ -130,7 +134,9 @@ const copiar = (S) => ({
   h: S.h.map((f) => f.slice()),
   inv: S.inv.map((f) => f.slice()),
   diag: { ...S.diag },
-  golpe: S.golpe.slice()
+  golpe: S.golpe.slice(),
+  puentes: S.puentes.slice(),
+  rastro: S.rastro.slice()
 });
 
 // Lo que ve un jugador: las invisibles del rival parecen libres
@@ -239,7 +245,7 @@ function capturarRodeadas(S) {
   }
 }
 
-// Hasta dónde podría llegar j sin que nadie le responda, contando la catapulta
+// Hasta dónde podría llegar j sin que nadie le responda, contando la grua
 function alcance(S, j) {
   const t = S.g.map((f) => f.slice());
   const es = (x, y) => t[x]?.[y] === j;
@@ -291,7 +297,7 @@ function asignarSeguras(S) {
 }
 
 // ---------------- JUGADAS ----------------
-function objetivosTiro(S, x, y) {
+function finalesPuente(S, x, y) {
   const j = S.g[x][y];
   return DIRS.map(([dx, dy]) => [x + 2 * dx, y + 2 * dy]).filter(([a, b]) =>
     dentro(a, b) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
@@ -324,9 +330,9 @@ function jugadas(V, permitidas = null) {
         if (!toca(V.g, x, y, j)) continue;
         if (V.mov >= COSTE.expandir) lista.push({ t: "expandir", x, y, c: COSTE.expandir });
         if (V.invisibles < MAX_INVISIBLES && puede("invisible", COSTE.invisible)) lista.push({ t: "invisible", x, y, c: COSTE.invisible });
-        if (!V.diag[j] && puede("diagonal", COSTE.diagonal)) {
+        if (!V.diag[j] && puede("zapadores", COSTE.zapadores)) {
           for (const [dx, dy] of direccionesDiagonal(V, x, y, j)) {
-            lista.push({ t: "diagonal", x, y, dx, dy, c: COSTE.diagonal });
+            lista.push({ t: "zapadores", x, y, dx, dy, c: COSTE.zapadores });
           }
         }
       } else if (c === 3 - j) {
@@ -334,10 +340,10 @@ function jugadas(V, permitidas = null) {
           lista.push({ t: "conquistar", x, y, c: COSTE.conquistar });
         }
       } else if (c === j) {
-        if (V.h[x][y] === 1 && puede("muralla", COSTE.muralla)) lista.push({ t: "muralla", x, y, c: COSTE.muralla });
-        if (V.h[x][y] === 2 && puede("catapulta", COSTE.catapulta)) lista.push({ t: "catapulta", x, y, c: COSTE.catapulta });
-        if (V.h[x][y] === 3 && !V.disparado && puede("catapulta", COSTE.tiro)) {
-          for (const [a, b] of objetivosTiro(V, x, y)) lista.push({ t: "tiro", x: a, y: b, desde: [x, y], c: COSTE.tiro });
+        if (V.h[x][y] === 1 && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
+        if (V.h[x][y] === 2 && puede("grua", COSTE.grua)) lista.push({ t: "grua", x, y, c: COSTE.grua });
+        if (V.h[x][y] === 3 && !V.puenteHecho && puede("grua", COSTE.puente)) {
+          for (const [a, b] of finalesPuente(V, x, y)) lista.push({ t: "puente", x: a, y: b, desde: [x, y], c: COSTE.puente });
         }
       }
     }
@@ -360,11 +366,11 @@ function hacer(S, a) {
       r.caida = libres[azar(libres.length)];
       tomar(S, ...r.caida, j);
     }
-  } else if (a.t === "muralla" || a.t === "catapulta") {
+  } else if (a.t === "torreon" || a.t === "grua") {
     S.h[a.x][a.y]++;
     S.inv[a.x][a.y] = 0;
   } else {
-    if (a.t === "tiro") S.disparado = true;
+    if (a.t === "puente") S.puenteHecho = true;
     if (S.inv[a.x][a.y] && S.g[a.x][a.y] === 3 - j) {
       S.inv[a.x][a.y] = 0; // parecía libre: movimiento perdido
       r.descubierta = [a.x, a.y];
@@ -374,7 +380,8 @@ function hacer(S, a) {
         S.inv[a.x][a.y] = 1;
         S.invisibles++;
       }
-      if (a.t === "diagonal") S.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
+      if (a.t === "puente") S.puentes.push({ x: a.desde[0], y: a.desde[1], a: a.x, b: a.y, c: j });
+      if (a.t === "zapadores") S.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
     }
   }
 
@@ -390,6 +397,11 @@ function resolver(S, j, seguras = true) {
     const d = S.diag[k];
     if (d && S.g[d.x][d.y] !== k) S.diag[k] = null; // le han conquistado la punta
   }
+  // Un puente cae si se pierde un extremo; el camino, si se pierde una de sus casillas
+  const unidas = (p) => S.g[p.x][p.y] === p.c && S.g[p.a][p.b] === p.c;
+  S.puentes = S.puentes.filter((p) => unidas(p) && S.h[p.x][p.y] >= 2);
+  S.rastro = S.rastro.filter(unidas);
+
   if (!S.g.some((f) => f.includes(0))) {
     S.fin = true;
     S.inv = gridVacio();
@@ -399,7 +411,7 @@ function resolver(S, j, seguras = true) {
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
   const j = 3 - S.turno;
-  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], disparado: false, azarUsado: false, invisibles: 0 });
+  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, azarUsado: false, invisibles: 0 });
   const r = { crecida: null, descubierta: null };
   const d = S.diag[j];
   if (!d) return r;
@@ -413,6 +425,7 @@ function pasarTurno(S) {
     S.diag[j] = null;
   } else {
     if (S.g[a][b] === 0) tomar(S, a, b, j);
+    S.rastro.push({ x: d.x, y: d.y, a, b, c: j });
     S.diag[j] = { ...d, x: a, y: b };
     r.crecida = [a, b];
     resolver(S, j);
@@ -422,7 +435,7 @@ function pasarTurno(S) {
 
 // ---------------- MÁQUINA ----------------
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { diagonal: 0.7, catapulta: 4, muralla: 0.5, azar: 1.2, invisible: 1.2 };
+const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, azar: 1.2, invisible: 1.2 };
 
 function valorarM(S, j) {
   let nota = 0, dif = 0, libres = 0;
@@ -438,7 +451,7 @@ function valorarM(S, j) {
       dist[c][clave(x, y)] = 0;
       cola[c].push([x, y]);
       if (S.h[x][y] === 3) torres[c] = 1;
-      if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.muralla;
+      if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.torreon;
       if (!S.inv[x][y] && toca(S.g, x, y, 3 - c) && !protegida(S, x, y)) nota += c === j ? -0.45 : 0.25;
     }
   }
@@ -454,14 +467,14 @@ function valorarM(S, j) {
       }
     }
     const signo = k === j ? 1 : -1;
-    nota += signo * torres[k] * PESOS.catapulta * Math.min(1, libres / 30);
+    nota += signo * torres[k] * PESOS.grua * Math.min(1, libres / 30);
     const d = S.diag[k];
     if (d) {
       let { x, y } = d;
       while (pasoDiagonal(S, x, y, d.dx, d.dy, k)) {
         x += d.dx;
         y += d.dy;
-        nota += signo * PESOS.diagonal;
+        nota += signo * PESOS.zapadores;
       }
     }
   }
@@ -493,15 +506,15 @@ function pensarM(S, ancho = 3, permitidas = null) {
           V.azarUsado = true;
         } else {
           V.mov -= a.c;
-          if (a.t === "muralla" || a.t === "catapulta") V.h[a.x][a.y]++;
+          if (a.t === "torreon" || a.t === "grua") V.h[a.x][a.y]++;
           else {
             tomar(V, a.x, a.y, j);
             if (a.t === "invisible") {
               V.inv[a.x][a.y] = 1;
               V.invisibles++;
             }
-            if (a.t === "tiro") V.disparado = true;
-            if (a.t === "diagonal") V.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
+            if (a.t === "puente") V.puenteHecho = true;
+            if (a.t === "zapadores") V.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
           }
           resolver(V, j, false);
         }

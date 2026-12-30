@@ -1,0 +1,145 @@
+// ==================== DIBUJO DE LOS CASTILLOS ====================
+// Las casillas juntas de un jugador forman un castillo rodeado por una muralla
+// continua. Todo se dibuja en un solo SVG con casillas de 40 x 40.
+const Z = 40;
+const GROSOR = 9;
+const TRAZO = { 1: "#0a1f47", 2: "#4a0c0c" };
+const CLARO = { 1: "#6c9df2", 2: "#f28585" };
+const OSCURO = { 1: "#4576cf", 2: "#cf5e5e" };
+const PALIDO = { 1: "#dbe7fd", 2: "#fde0e0" };
+const PIEDRA = "#6b7080";
+const MADERA = "#d9a066";
+const MADERA_OSCURA = "#7a4a21";
+const LADOS = [[-1, 0], [0, 1], [1, 0], [0, -1]]; // arriba, derecha, abajo, izquierda
+
+const rect = (x, y, w, h, relleno, borde = "none", grosor = 0, r = 0) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${relleno}" stroke="${borde}" stroke-width="${grosor}"/>`;
+const circulo = (x, y, r, relleno, borde, grosor) =>
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="${relleno}" stroke="${borde}" stroke-width="${grosor}"/>`;
+const linea = (d, borde, grosor, relleno = "none", extra = "") =>
+  `<path d="${d}" stroke="${borde}" stroke-width="${grosor}" fill="${relleno}" ${extra}/>`;
+
+// Piezas que se repiten mucho: se definen una vez y se reutilizan
+const DEFINICIONES = [1, 2].map((c) => `<g id="muralla${c}">${rect(0, 0, Z, GROSOR, OSCURO[c])}
+    ${[2.7, 16, 29.3].map((x) => rect(x, -1.5, 8, 7, CLARO[c], TRAZO[c], 1.2, 1)).join("")}
+    ${linea(`M0 ${GROSOR}H${Z}`, TRAZO[c], 1.4)}</g>`).join("");
+
+function torreon(c) {
+  const almenas = [[1, 1], [15.5, 1], [30, 1], [1, 15.5], [30, 15.5], [1, 30], [15.5, 30], [30, 30]];
+  return rect(1, 1, 38, 38, OSCURO[c], TRAZO[c], 2, 3) +
+    almenas.map(([x, y]) => rect(x, y, 9, 9, CLARO[c], TRAZO[c], 1.5, 1.5)).join("") +
+    rect(8, 8, 24, 24, PALIDO[c], TRAZO[c], 1.4, 2);
+}
+
+// Constructor visto desde arriba. giro: 0 arriba, 90 derecha...
+function constructorPuentes(c, giro) {
+  return `<g transform="rotate(${giro} 20 20)">${circulo(20, 20, 9.5, CLARO[c], TRAZO[c], 2)}
+    ${linea("M20 26V3", TRAZO[c], 7)}${linea("M20 26V3", PALIDO[c], 4)}
+    ${rect(12.5, 23, 15, 6.5, OSCURO[c], TRAZO[c], 1.6, 2)}${rect(10, -3, 20, 7, MADERA, TRAZO[c], 1.6, 1.5)}
+    ${linea("M16.7 -3V4M23.3 -3V4", MADERA_OSCURA, 1.2)}${circulo(20, 19, 3, PIEDRA, TRAZO[c], 1.3)}</g>`;
+}
+
+// Puente levadizo: empieza en 0,0 y va hacia la derecha
+function levadizo(c) {
+  let s = "";
+  for (let i = 0; i < 8; i++) s += rect(i * 7.25, -9, 7.25, 18, i % 2 ? MADERA : "#c98d50", MADERA_OSCURA, 1, 1);
+  return s + rect(0, -9, 4, 18, PIEDRA, TRAZO[c], 1.2, 1) + rect(54, -9, 4, 18, PIEDRA, TRAZO[c], 1.2, 1) +
+    linea("M-4 -14L36 -8M-4 14L36 8", TRAZO[c], 2.6, "none", 'stroke-dasharray="3.5 3.2"') +
+    circulo(-4, -14, 3.4, OSCURO[c], TRAZO[c], 1.4) + circulo(-4, 14, 3.4, OSCURO[c], TRAZO[c], 1.4);
+}
+
+const giroDiagonal = (dx, dy) => (dx < 0 ? (dy > 0 ? 45 : -45) : (dy > 0 ? 135 : -135));
+
+// Zapador visto desde arriba; el pico va aparte para poder moverlo
+function zapador(c, dx, dy, anguloPico = 0) {
+  return `<g transform="rotate(${giroDiagonal(dx, dy)} 20 20) translate(20 20) scale(1.12) translate(-20 -20)">
+    <g class="pico" transform="rotate(${anguloPico} 24 22)">
+      ${linea("M25 24V-2", TRAZO[c], 5)}${linea("M25 24V-2", MADERA, 2.4)}
+      ${linea("M16 4Q25 -8 34 4", TRAZO[c], 6)}${linea("M16 4Q25 -8 34 4", PIEDRA, 3)}
+      ${linea("M11 21L22 15M28 21L26 11", TRAZO[c], 5.5)}${linea("M11 21L22 15M28 21L26 11", CLARO[c], 2.8)}</g>
+    <ellipse cx="20" cy="23" rx="12" ry="7" fill="${OSCURO[c]}" stroke="${TRAZO[c]}" stroke-width="2"/>
+    ${circulo(19, 23, 7.6, CLARO[c], TRAZO[c], 2)}${circulo(19, 23, 3.6, PIEDRA, TRAZO[c], 1.3)}</g>`;
+}
+
+const centro = (x, y) => [y * Z + 20, x * Z + 20];
+
+// Doble línea discontinua entre dos puntos del SVG
+function camino(x1, y1, x2, y2) {
+  const largo = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = (-(y2 - y1) / largo) * 6, ny = ((x2 - x1) / largo) * 6;
+  return [1, -1].map((k) =>
+    linea(`M${x1 + k * nx} ${y1 + k * ny}L${x2 + k * nx} ${y2 + k * ny}`, "#fff", 5.5) +
+    linea(`M${x1 + k * nx} ${y1 + k * ny}L${x2 + k * nx} ${y2 + k * ny}`, MADERA_OSCURA, 3, "none", 'stroke-dasharray="4 5"')).join("");
+}
+
+// Dibuja un estado { g, h, inv, diag, puentes, rastro } de cualquier tamaño.
+// opciones: ocultarZapador (jugador), puenteNuevo (índice), bases
+function dibujarCastillos(V, opciones = {}) {
+  const filas = V.g.length, columnas = V.g[0].length;
+  const en = (x, y) => (x >= 0 && x < filas && y >= 0 && y < columnas ? V.g[x][y] : -1);
+  const deAlguien = (c) => c === 1 || c === 2;
+  let suelo = "", muralla = "", piezas = "";
+
+  for (let x = 0; x < filas; x++) {
+    for (let y = 0; y < columnas; y++) {
+      const c = V.g[x][y], X = y * Z, Y = x * Z;
+      if (!deAlguien(c)) {
+        suelo += rect(X + 1.5, Y + 1.5, 37, 37, c ? "#7d8498" : "#d6dae6", "none", 0, 6) +
+          rect(X + 1.5, Y + 1.5, 37, 33, c ? "#a3a9ba" : "#eceef4", "none", 0, 6);
+        if (c) suelo += linea(`M${X + 9} ${Y + 24}L${X + 15} ${Y + 12}L${X + 21} ${Y + 19}L${X + 26} ${Y + 11}L${X + 32} ${Y + 24}`, "#7d8498", 2);
+        continue;
+      }
+
+      suelo += rect(X - 0.3, Y - 0.3, Z + 0.6, Z + 0.6, PALIDO[c]);
+      if (V.inv[x][y]) {
+        piezas += rect(X + 11, Y + 11, 18, 18, "#fff", OSCURO[c], 2.2, 5).replace("/>", ' stroke-dasharray="4 3.4"/>');
+      } else {
+        suelo += linea(`M${X + 20} ${Y + 17}v6M${X + 17} ${Y + 20}h6`, CLARO[c], 1.4, "none", 'opacity="0.7"');
+      }
+
+      const fuera = LADOS.map(([a, b]) => en(x + a, y + b) !== c);
+      fuera.forEach((si, k) => {
+        if (si) muralla += `<use href="#muralla${c}" transform="translate(${X} ${Y}) rotate(${k * 90} 20 20)"/>`;
+      });
+      // Esquinas: [lado, lado, 1 si abajo o derecha en x, lo mismo en y]
+      [[3, 0, 0, 0], [0, 1, 1, 0], [1, 2, 1, 1], [2, 3, 0, 1]].forEach(([i, k, der, aba]) => {
+        const px = X + der * Z, py = Y + aba * Z;
+        if (fuera[i] && fuera[k]) {
+          muralla += rect(der ? px - 11 : px - 1, aba ? py - 11 : py - 1, 12, 12, CLARO[c], TRAZO[c], 1.6, 1.5);
+        } else if (!fuera[i] && !fuera[k] && en(x + LADOS[i][0] + LADOS[k][0], y + LADOS[i][1] + LADOS[k][1]) !== c) {
+          muralla += rect(der ? px - GROSOR : px, aba ? py - GROSOR : py, GROSOR, GROSOR, OSCURO[c], TRAZO[c], 1.4, 1);
+        }
+      });
+
+      if (V.h[x][y] >= 2) {
+        const p = V.puentes.filter((q) => q.x === x && q.y === y).pop();
+        const giro = p ? (p.a < x ? 0 : p.b > y ? 90 : p.a > x ? 180 : 270) : 45;
+        piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}${V.h[x][y] === 3 ? constructorPuentes(c, giro) : ""}</g>`;
+      } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
+        const cx = X + 20, cy = Y + 20;
+        piezas += rect(cx - 10, cy - 10, 20, 20, OSCURO[c], TRAZO[c], 1.8, 2) +
+          linea(`M${cx} ${cy + 3}V${cy - 17}`, TRAZO[c], 1.8) +
+          linea(`M${cx} ${cy - 17}l11 4l-11 4Z`, TRAZO[c], 1.3, "#ffd866");
+      }
+    }
+  }
+
+  const caminos = V.rastro.map((r) => camino(...centro(r.x, r.y), ...centro(r.a, r.b))).join("");
+  const puentes = V.puentes.map((p, i) => {
+    if (V.g[(p.x + p.a) / 2][(p.y + p.b) / 2] === p.c) return ""; // ya es castillo: no hace falta
+    const dx = Math.sign(p.a - p.x), dy = Math.sign(p.b - p.y);
+    const [cx, cy] = centro(p.x, p.y);
+    return `<g transform="translate(${cx + dy * 11} ${cy + dx * 11}) rotate(${dx ? dx * 90 : dy > 0 ? 0 : 180})">
+      <g class="${i === opciones.puenteNuevo ? "bajando" : ""}">${levadizo(p.c)}</g></g>`;
+  }).join("");
+  const tropas = [1, 2].map((c) => {
+    const d = V.diag[c];
+    return !d || opciones.ocultarZapador === c ? "" :
+      `<g transform="translate(${d.y * Z} ${d.x * Z})">${zapador(c, d.dx, d.dy)}</g>`;
+  }).join("");
+
+  return suelo + muralla + caminos + puentes + piezas + tropas;
+}
+
+const svgCastillos = (filas, columnas, contenido) =>
+  `<svg viewBox="0 0 ${columnas * Z} ${filas * Z}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contenido}</svg>`;
