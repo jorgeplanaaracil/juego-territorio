@@ -1,4 +1,4 @@
-// Página de prueba: tú (azul) contra la máquina (rojo), sin tiempo
+// Página de prueba: tú (azul) contra la máquina (rojo)
 const $ = (id) => document.getElementById(id);
 const espera = (ms) => new Promise((f) => setTimeout(f, ms));
 const num = (n) => String(n).replace(".", ",");
@@ -10,6 +10,10 @@ let apuntando = null;    // { x, y, tipo, destinos }
 let ocupado = false;
 let partida = 0;
 let pintado = null;
+
+const SEGUNDOS_TURNO = 15;
+let restante = SEGUNDOS_TURNO * 1000;
+let relojEnMarcha = false; // el primer turno no cuenta hasta que tocas algo
 
 // ---------------- DIBUJOS ----------------
 const TRAZO = { 1: "#0a1f47", 2: "#4a0c0c" };
@@ -120,6 +124,7 @@ function pintar() {
     $(id).setAttribute("aria-label", `${n}: ${cuenta[k]}`);
   });
   $("turnoTexto").innerText = S.fin ? "Fin" : S.turno === 1 ? "Tu turno" : "Turno de la máquina";
+  pintarReloj();
   $("movimientosTexto").innerText = S.fin ? "" : S.turno === 1 ? `${num(S.mov)} mov.` : "";
   $("ganadorTexto").innerText = !S.fin ? "" : cuenta[1] > cuenta[2] ? "🎉 ¡Has ganado!" : cuenta[2] > cuenta[1] ? "🤖 Gana la máquina" : "🤝 ¡Empate!";
   document.body.className = S.fin ? "" : "turno-" + S.turno;
@@ -142,6 +147,7 @@ const decir = (t) => { $("mensaje").innerText = t; };
 // ---------------- TU TURNO ----------------
 function pulsar(x, y) {
   if (ocupado || S.fin || S.turno !== 1) return;
+  relojEnMarcha = true;
   const V = vistaDe(S, 1);
   const lista = jugadas(V).filter((a) => a.x === x && a.y === y);
   const de = (t) => lista.find((a) => a.t === t);
@@ -203,32 +209,55 @@ async function mover(a) {
   if (!S.fin && S.turno === 1 && S.mov < 1) terminarTurno();
 }
 
+// Hace volar algo de una casilla a otra. alto: cuánto crece a mitad de camino
+async function volar(origen, destino, clase, contenido, giro, alto, ms) {
+  const lado = origen.offsetWidth * (clase === "piedra" ? 0.5 : 1);
+  const margen = (origen.offsetWidth - lado) / 2;
+  const el = document.createElement("div");
+  el.className = `volando ${clase}`;
+  el.innerHTML = contenido;
+  el.style.width = el.style.height = `${lado}px`;
+  el.style.left = `${origen.offsetLeft + margen}px`;
+  el.style.top = `${origen.offsetTop + margen}px`;
+  $("tablero").appendChild(el);
+  const vx = destino.offsetLeft - origen.offsetLeft, vy = destino.offsetTop - origen.offsetTop;
+  const paso = (k, escala) => ({ transform: `translate(${vx * k}px, ${vy * k}px) rotate(${giro}deg) scale(${escala})` });
+  el.animate([paso(0, 0.8), paso(0.5, alto), paso(1, 0.8)], { duration: ms, fill: "forwards" });
+  await espera(ms);
+  el.remove();
+}
+
 // La catapulta gira hacia el objetivo y la piedra vuela hasta él
 async function lanzarPiedra(a) {
   const [ox, oy] = a.desde;
-  const origen = celdas[ox * size + oy];
-  const destino = celdas[a.x * size + a.y];
   giros[ox * size + oy] = a.x < ox ? 0 : a.y > oy ? 90 : a.x > ox ? 180 : 270;
   ocupado = true;
   pintar();
   if (sinMovimiento) return;
   await espera(180);
+  await volar(celdas[ox * size + oy], celdas[a.x * size + a.y], "piedra", "", 0, 1.7, 420);
+}
 
-  const lado = origen.offsetWidth * 0.5;
-  const piedra = document.createElement("div");
-  piedra.className = "piedra";
-  piedra.style.width = piedra.style.height = `${lado}px`;
-  piedra.style.left = `${origen.offsetLeft + lado / 2}px`;
-  piedra.style.top = `${origen.offsetTop + lado / 2}px`;
-  $("tablero").appendChild(piedra);
-  const vx = destino.offsetLeft - origen.offsetLeft, vy = destino.offsetTop - origen.offsetTop;
-  piedra.animate([
-    { transform: "translate(0, 0) scale(0.7)" },
-    { transform: `translate(${vx / 2}px, ${vy / 2}px) scale(1.7)` },
-    { transform: `translate(${vx}px, ${vy}px) scale(0.8)` }
-  ], { duration: 420, fill: "forwards" });
-  await espera(420);
-  piedra.remove();
+const virote = (j) => svg(`<path d="M20 34V10M14 36L20 30L26 36" stroke="${TRAZO[j]}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 0L28 14H12Z" fill="${PIEDRA}" stroke="${TRAZO[j]}" stroke-width="2" stroke-linejoin="round"/>`);
+
+// Pasa el turno; si a quien empieza le avanza la ballesta, antes se ve salir el virote.
+// Devuelve null si mientras tanto se ha empezado otra partida.
+async function cambiarDeTurno() {
+  const esta = partida;
+  const j = 3 - S.turno;
+  const d = S.diag[j];
+  ocupado = true;
+  if (d && !sinMovimiento) {
+    const previsto = pasarTurno(copiar(S));
+    const llega = previsto.crecida || previsto.descubierta;
+    if (llega) {
+      const giro = d.dx < 0 ? (d.dy > 0 ? 45 : -45) : (d.dy > 0 ? 135 : -135);
+      await volar(celdas[d.x * size + d.y], celdas[llega[0] * size + llega[1]], "virote", virote(j), giro, 1.15, 380);
+      if (esta !== partida) return null;
+    }
+  }
+  return pasarTurno(S);
 }
 
 async function ejecutar(a) {
@@ -259,8 +288,8 @@ async function ejecutar(a) {
 
 async function terminarTurno() {
   herramienta = apuntando = null;
-  const r = pasarTurno(S);
-  ocupado = true;
+  const r = await cambiarDeTurno();
+  if (!r) return;
   pintar();
   if (r.descubierta) decir("La ballesta de la máquina ha chocado con tu invisible.");
   if (!S.fin) await turnoMaquina();
@@ -300,15 +329,44 @@ async function turnoMaquina() {
   }
   await espera(500);
   if (esta !== partida) return;
-  const r = pasarTurno(S);
+  const r = await cambiarDeTurno();
+  if (!r) return;
   ocupado = false;
+  restante = SEGUNDOS_TURNO * 1000;
   pintar();
   if (r.descubierta) decir("Tu ballesta ha chocado con una invisible del rival y la ha descubierto.");
   else if (r.crecida) decir("Tu ballesta avanza.");
 }
 
+// ---------------- RELOJ ----------------
+// Se para con la guía abierta, durante las animaciones o si sales de la página
+const esMiMomento = () => S.turno === 1 && !S.fin && !ocupado;
+
+function pintarReloj() {
+  const mio = S.turno === 1 && !S.fin;
+  const seg = Math.ceil(restante / 1000);
+  $("tiempoTexto").innerText = !mio ? "" : $("guia").open && relojEnMarcha ? "⏸" : `${seg} s`;
+  $("tiempoTexto").classList.toggle("prisa", mio && seg <= 5);
+}
+
+let ultimoTic = performance.now();
+setInterval(() => {
+  const ahora = performance.now();
+  const paso = Math.min(ahora - ultimoTic, 1000);
+  ultimoTic = ahora;
+  if (relojEnMarcha && esMiMomento() && !document.hidden && !$("guia").open) {
+    restante = Math.max(0, restante - paso);
+    if (restante === 0) {
+      decir("Se acabó el tiempo.");
+      terminarTurno();
+    }
+  }
+  pintarReloj();
+}, 200);
+
 // ---------------- BOTONES ----------------
 function elegir(h, texto) {
+  relojEnMarcha = true;
   herramienta = herramienta === h ? null : h;
   apuntando = null;
   decir(herramienta ? texto : "");
@@ -320,7 +378,9 @@ function empezar(modelo) {
   S = nuevaPartida(modelo);
   herramienta = apuntando = pintado = null;
   Object.keys(giros).forEach((k) => delete giros[k]);
-  document.querySelectorAll(".piedra").forEach((p) => p.remove());
+  restante = SEGUNDOS_TURNO * 1000;
+  relojEnMarcha = false;
+  document.querySelectorAll(".volando").forEach((p) => p.remove());
   ocupado = false;
   celdas.forEach((c) => c.classList.remove("ruleta", "impacto"));
   decir("Eres azul. Pulsa una casilla tuya para levantar una muralla o elige una mecánica.");
@@ -331,10 +391,84 @@ $("bInvisible").addEventListener("click", () => elegir("invisible", "Elige una c
 $("bBallesta").addEventListener("click", () => elegir("diagonal", "Elige dónde colocar la ballesta."));
 $("bDado").addEventListener("click", () => {
   if (ocupado || S.turno !== 1) return;
+  relojEnMarcha = true;
   herramienta = apuntando = null;
   mover({ t: "azar", c: COSTE.azar });
 });
-$("bPasar").addEventListener("click", () => { if (!ocupado && S.turno === 1 && !S.fin) terminarTurno(); });
+$("bPasar").addEventListener("click", () => {
+  if (ocupado || S.turno !== 1 || S.fin) return;
+  relojEnMarcha = true;
+  terminarTurno();
+});
 $("nClasico").addEventListener("click", () => empezar("clasico"));
 $("nMuros").addEventListener("click", () => empezar("muros"));
 empezar("clasico");
+
+// ---------------- GUÍA ANIMADA ----------------
+// Cada fotograma: 3 filas de 5 casillas y su explicación.
+// a azul, r rojo, # muro, g invisible, T muralla, C catapulta, B ballesta, y ruleta,
+// o piedra volando, x casilla recién ganada
+const GUIA = [
+  { nombre: "Muralla", coste: `${num(COSTE.muralla)} mov.`, gesto: "Pulsa una casilla tuya", icono: () => torre(1),
+    dato: "Nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",
+    pasos: [["Una casilla cualquiera se puede perder", ".....", "aaarr", "....."], ["Púlsala y sube a muralla", ".....", "aaTrr", "....."], ["El rival ya no puede con ella", "...rr", "aaTrr", "...rr"]] },
+  { nombre: "Catapulta", coste: `+${num(COSTE.catapulta)} y ${num(COSTE.tiro)} por tiro`, gesto: "Pulsa una muralla tuya", icono: () => torre(1) + catapulta(1, 45),
+    dato: "Dispara a dos casillas en línea recta, una vez por turno. No rompe casillas protegidas.",
+    pasos: [["Pulsa una muralla para montarla", "a....", "aT#..", "a...."], ["Púlsala otra vez y elige objetivo", "a....", "aC#..", "a...."], ["La piedra salta el muro", "a....", "aCo..", "a...."], ["¡Casilla ganada al otro lado!", "a....", "aC#x.", "a...."]] },
+  { nombre: "Invisible", coste: `${num(COSTE.invisible)} mov.`, gesto: "Botón Invisible y una casilla libre", icono: () => "", fantasma: true,
+    dato: `Solo la ves tú. Máximo ${MAX_INVISIBLES} por turno. Se descubre si chocan con ella, si captura o si la subes a muralla.`,
+    pasos: [["Colócala junto a las tuyas", "a....", "aa.rr", "a...r"], ["Tú la ves así; el rival, libre", "a....", "aagrr", "a...r"], ["Si intenta ocuparla, pierde el movimiento", "a....", "aaxrr", "a...r"]] },
+  { nombre: "Ballesta", coste: `${num(COSTE.diagonal)} mov.`, gesto: "Botón Ballesta, casilla y dirección", icono: () => ballesta(1, -1, 1),
+    dato: "Avanza gratis al empezar cada turno tuyo, hasta que choque o te conquisten la punta. Una activa por jugador.",
+    pasos: [["Colócala y elige hacia dónde apunta", ".....", ".....", "aB..."], ["Siguiente turno: avanza una", ".....", "..B..", "aa..."], ["Y otra más, sin gastar nada", "...B.", "..a..", "aa..."]] },
+  { nombre: "Dado", coste: `${num(COSTE.azar)} mov.`, gesto: "Botón Dado",
+    icono: () => `<rect x="5" y="2" width="30" height="30" rx="6" fill="#fff" stroke="#33384a" stroke-width="2"/>` +
+      [[12, 9], [28, 9], [20, 17], [12, 25], [28, 25]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8" fill="#33384a"/>`).join(""),
+    dato: "Te da una casilla libre al azar, esté donde esté. Una vez por turno.",
+    pasos: [["La ruleta empieza a saltar…", "a..y.", "a...r", "a..rr"], ["…de casilla en casilla…", "a....", "ay..r", "a..rr"], ["…y se para donde quiere", "a..x.", "a...r", "a..rr"]] }
+];
+
+GUIA.forEach((m) => {
+  const t = document.createElement("article");
+  t.className = "tarjeta";
+  t.innerHTML = `<header><div class="celda jugador1${m.fantasma ? " fantasma" : ""} icono">${svg(m.icono())}</div>
+      <div><h3>${m.nombre}</h3><p class="gesto">${m.gesto}</p></div><span class="coste">${m.coste}</span></header>
+    <div class="mini" aria-hidden="true">${`<div class="celda"></div>`.repeat(15)}</div>
+    <p class="paso"></p><div class="puntos" aria-hidden="true">${"<i></i>".repeat(m.pasos.length)}</div><p class="dato">${m.dato}</p>`;
+  $("tarjetas").appendChild(t);
+  m.tarjeta = t;
+});
+
+function pintarPaso(m, n) {
+  const [texto, ...filas] = m.pasos[n];
+  m.tarjeta.querySelector(".paso").innerText = texto;
+  m.tarjeta.querySelectorAll(".puntos i").forEach((p, i) => p.classList.toggle("activo", i === n));
+  [...filas.join("")].forEach((c, i) => {
+    const el = m.tarjeta.querySelectorAll(".mini .celda")[i];
+    el.className = "celda" + ("agTCBx".includes(c) ? " jugador1" : c === "r" ? " jugador2" : "#o".includes(c) ? " muro" : "") +
+      (c === "g" ? " fantasma" : c === "y" ? " ruleta" : c === "x" ? " impacto" : "");
+    const dibujo = c === "T" ? torre(1) : c === "C" ? torre(1) + catapulta(1, 90) : c === "B" ? ballesta(1, -1, 1)
+      : c === "o" ? `<circle cx="20" cy="14" r="13" fill="${PIEDRA}" stroke="#33384a" stroke-width="2.5"/>` : "";
+    el.innerHTML = dibujo ? svg(dibujo) : "";
+  });
+}
+
+let pasoGuia = 0;
+let relojGuia = null;
+function moverGuia() {
+  GUIA.forEach((m) => pintarPaso(m, sinMovimiento ? m.pasos.length - 1 : pasoGuia % m.pasos.length));
+  pasoGuia++;
+}
+$("guia").addEventListener("toggle", () => {
+  clearInterval(relojGuia);
+  pintarReloj();
+  if (!$("guia").open) return;
+  pasoGuia = 0;
+  moverGuia();
+  if (!sinMovimiento) relojGuia = setInterval(moverGuia, 1700);
+  $("guia").scrollIntoView({ behavior: sinMovimiento ? "auto" : "smooth", block: "start" });
+});
+$("cerrarGuia").addEventListener("click", () => {
+  $("guia").open = false;
+  window.scrollTo({ top: 0, behavior: sinMovimiento ? "auto" : "smooth" });
+});

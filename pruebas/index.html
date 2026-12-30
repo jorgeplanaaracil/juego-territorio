@@ -17,20 +17,52 @@
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
 .celda.ruleta { background-color: var(--destello); --relieve: var(--destello-relieve); }
 #tablero { position: relative; }
-.piedra { position: absolute; z-index: 5; border-radius: 50%; background: #6b7080; border: 2px solid #33384a; pointer-events: none; }
+.volando { position: absolute; z-index: 5; pointer-events: none; }
+.volando svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.piedra { border-radius: 50%; background: #6b7080; border: 2px solid #33384a; }
 #mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
 .opciones button { flex: 1 1 0; line-height: 1.2; }
 .opciones button small { display: block; color: var(--texto-suave); font-size: 13px; }
 .opciones button[aria-pressed="true"] small { color: white; }
 .opciones { width: 95vmin; margin-left: auto; margin-right: auto; }
 .opciones button:disabled { color: var(--texto-suave); background-color: var(--neutra); }
-details { width: 95vmin; margin: 12px auto; text-align: left; font-size: 15px; line-height: 1.5; }
-summary { min-height: 44px; display: flex; align-items: center; font-weight: bold; cursor: pointer; }
+#tiempoTexto { min-width: 48px; }
+#tiempoTexto.prisa { color: #b3261e; }
+#guia { width: 95vmin; margin: 14px auto 24px; text-align: left; }
+#guia summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; font-weight: bold; cursor: pointer; list-style: none;
+  background: var(--tarjeta); border-radius: 14px; box-shadow: inset 0 -4px var(--neutra-relieve); }
+#guia summary::-webkit-details-marker { display: none; }
+#guia summary:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+#guia summary small { margin-left: auto; font-weight: normal; font-size: 13px; color: var(--texto-suave); text-align: right; }
+.mas { flex: none; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(var(--texto-azul) 0 0) center/14px 3px no-repeat,
+  linear-gradient(var(--texto-azul) 0 0) center/3px 14px no-repeat, var(--azul); box-shadow: inset 0 -3px var(--azul-relieve); transition: transform 0.25s; }
+#guia[open] .mas { transform: rotate(45deg); }
+#tarjetas { display: grid; gap: 10px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.tarjeta { background: var(--tarjeta); border-radius: 16px; padding: 14px; }
+.tarjeta header { display: flex; align-items: center; gap: 14px; }
+.tarjeta .icono { flex: none; width: 48px; height: 48px; }
+.tarjeta h3 { margin: 0; font-size: 18px; }
+.tarjeta p { margin: 0; line-height: 1.4; }
+.tarjeta .gesto, .tarjeta .dato { font-size: 14px; color: var(--texto-suave); }
+.coste { margin-left: auto; flex: none; max-width: 92px; padding: 5px 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: bold;
+  background: var(--fondo-azul); color: var(--texto-azul); }
+.mini { display: grid; grid-template-columns: repeat(5, 40px); justify-content: center; gap: 4px; margin: 12px 0 8px; padding: 12px 0; border-radius: 12px; background: var(--fondo); }
+.mini .celda { height: 40px; background-color: #e1e4ed; --relieve: #cbd0df; pointer-events: none; }
+.mini .jugador1 { background-color: var(--azul); --relieve: var(--azul-relieve); }
+.mini .jugador2 { background-color: var(--rojo); --relieve: var(--rojo-relieve); }
+.mini .muro { background-color: var(--muro); --relieve: var(--muro-relieve); }
+.mini .fantasma { background-color: #c9daf9; --relieve: #a9c0ea; }
+.mini .ruleta { background-color: var(--destello); --relieve: var(--destello-relieve); }
+.tarjeta .paso { min-height: 24px; text-align: center; font-size: 15px; font-weight: bold; }
+.puntos { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+.puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
+.puntos i.activo { background: var(--azul-relieve); }
+#cerrarGuia { width: 100%; }
 </style>
 </head>
 <body>
 <div id="cabecera">
-  <div id="datosTurno"><span id="turnoTexto"></span><span></span><span id="movimientosTexto"></span></div>
+  <div id="datosTurno"><span id="turnoTexto"></span><span id="tiempoTexto"></span><span id="movimientosTexto"></span></div>
   <div id="barra"><span id="azulTexto" role="img"></span><span id="neutrasTexto" role="img"></span><span id="rojoTexto" role="img"></span></div>
 </div>
 <p id="ganadorTexto" aria-live="polite"></p>
@@ -42,15 +74,11 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: bol
 <div class="opciones" role="group" aria-label="Partida nueva">
   <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con muros</button>
 </div>
-<details><summary>Cómo se usa cada mecánica</summary>
-<ul>
-<li><b>Muralla:</b> pulsa una casilla tuya. No se puede conquistar; una captura en línea le quita un nivel.</li>
-<li><b>Catapulta:</b> pulsa una muralla tuya. Púlsala otra vez para apuntar: dispara a dos casillas en línea recta y salta muros. No rompe casillas protegidas. Un disparo por turno.</li>
-<li><b>Invisible:</b> elige el botón y una casilla libre junto a las tuyas. El rival la ve libre. Se descubre si choca con ella, si haces una captura con ella o si la conviertes en muralla. Máximo dos por turno.</li>
-<li><b>Ballesta:</b> elige el botón, una casilla libre junto a las tuyas y la dirección. Avanza una casilla en diagonal al empezar cada turno tuyo, hasta que choque o te la conquisten. Una activa por jugador.</li>
-<li><b>Dado:</b> ocupa una casilla libre al azar. Una vez por turno.</li>
-</ul></details>
+<details id="guia"><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small>El tiempo se para mientras lees</small></summary>
+<div id="tarjetas"></div>
+<button id="cerrarGuia">Volver a la partida</button>
+</details>
 <script src="mecanicas.js?v=1"></script>
-<script src="prueba.js?v=3"></script>
+<script src="prueba.js?v=4"></script>
 </body>
 </html>
