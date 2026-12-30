@@ -61,6 +61,28 @@
 .puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
 .puntos i.activo { background: var(--azul-relieve); }
 #cerrarGuia { width: 100%; }
+#final { width: min(320px, 86vw); padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--tarjeta); color: var(--texto); text-align: center; overflow: hidden; }
+#final::backdrop { background: rgb(30 34 50 / 0.55); }
+#final[open] { animation: aparecer 0.35s cubic-bezier(0.2, 1.3, 0.5, 1); }
+@keyframes aparecer { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
+#finalDibujo { margin: 0 -20px 16px; padding: 44px 0 22px; margin-top: -24px; background: var(--fondo); }
+.victoria #finalDibujo { background: var(--fondo-azul); }
+.derrota #finalDibujo { background: var(--fondo-rojo); }
+#finalDibujo svg { display: block; height: 104px; margin: 0 auto; overflow: visible; }
+.bandera { animation: ondear 0.8s ease-in-out infinite alternate; }
+@keyframes ondear { from { transform: scaleX(1); } to { transform: scaleX(0.78); } }
+#final h2 { margin: 0; font-size: 26px; }
+#final p { margin: 6px 0 16px; color: var(--texto-suave); line-height: 1.4; }
+.marcador { display: flex; height: 34px; line-height: 34px; margin-bottom: 18px; border-radius: 17px; overflow: hidden; font-weight: bold; }
+.marcador span { flex: 1 0 40px; }
+#finalAzul { background: var(--azul); color: var(--texto-azul); }
+#finalRojo { background: var(--rojo); color: var(--texto-rojo); }
+#final button { display: block; width: 100%; min-height: 48px; }
+#otraVez { margin-bottom: 8px; border-color: var(--azul); background: var(--azul); color: var(--texto-azul); font-weight: bold; box-shadow: inset 0 -4px var(--azul-relieve); }
+#confeti { position: absolute; inset: 0; pointer-events: none; }
+#confeti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; animation: caer 2s linear 2 both; }
+@keyframes caer { to { transform: translateY(560px) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { #final[open], .bandera { animation: none; } #confeti { display: none; } }
 </style>
 </head>
 <body>
@@ -68,7 +90,6 @@
   <div id="datosTurno"><span id="turnoTexto"></span><span id="tiempoTexto"></span><span id="movimientosTexto"></span></div>
   <div id="barra"><span id="azulTexto" role="img"></span><span id="neutrasTexto" role="img"></span><span id="rojoTexto" role="img"></span></div>
 </div>
-<p id="ganadorTexto" aria-live="polite"></p>
 <div id="tablero"></div>
 <div id="mensaje" aria-live="polite"></div>
 <div class="opciones" role="group" aria-label="Mecánicas">
@@ -81,8 +102,17 @@
 <div id="tarjetas"></div>
 <button id="cerrarGuia">Volver a la partida</button>
 </details>
-<script src="mecanicas.js?v=6"></script>
-<script src="castillos.js?v=6"></script>
-<script src="prueba.js?v=6"></script>
+<dialog id="final" aria-labelledby="finalTitulo" aria-describedby="finalTexto">
+  <div id="confeti" aria-hidden="true"></div>
+  <div id="finalDibujo"></div>
+  <h2 id="finalTitulo"></h2>
+  <p id="finalTexto"></p>
+  <div class="marcador"><span id="finalAzul"></span><span id="finalRojo"></span></div>
+  <button id="otraVez" autofocus>Jugar otra vez</button>
+  <button id="verTablero">Ver el tablero</button>
+</dialog>
+<script src="mecanicas.js?v=7"></script>
+<script src="castillos.js?v=7"></script>
+<script src="prueba.js?v=7"></script>
 </body>
 </html>

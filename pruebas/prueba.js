@@ -10,6 +10,8 @@ let apuntando = null;    // { x, y, tipo, destinos }
 let ocupado = false;
 let partida = 0;
 let pintado = null;
+let finalAvisado = false;
+let modeloActual = "clasico";
 
 const SEGUNDOS_TURNO = 15;
 let restante = SEGUNDOS_TURNO * 1000;
@@ -70,7 +72,11 @@ function pintar(opciones = {}) {
   $("turnoTexto").innerText = S.fin ? "Fin" : S.turno === 1 ? "Tu turno" : "Turno de la máquina";
   pintarReloj();
   $("movimientosTexto").innerText = S.fin ? "" : S.turno === 1 ? `${num(S.mov)} mov.` : "";
-  $("ganadorTexto").innerText = !S.fin ? "" : cuenta[1] > cuenta[2] ? "🎉 ¡Has ganado!" : cuenta[2] > cuenta[1] ? "🤖 Gana la máquina" : "🤝 ¡Empate!";
+  if (S.fin && !finalAvisado) {
+    finalAvisado = true;
+    const esta = partida;
+    setTimeout(() => { if (esta === partida) mostrarFinal(cuenta[1], cuenta[2]); }, 900); // deja ver la última jugada
+  }
   document.body.className = S.fin ? "" : "turno-" + S.turno;
 
   const mio = S.turno === 1 && !S.fin && !ocupado;
@@ -296,6 +302,45 @@ setInterval(() => {
   pintarReloj();
 }, 200);
 
+// ---------------- FINAL ----------------
+// Castillo del ganador con su bandera; en empate, los dos juntos
+function castilloFinal(ganador) {
+  const fila = ganador ? [ganador, ganador, ganador] : [1, 1, 2, 2];
+  const V = {
+    g: [fila, fila], h: [fila.map((_, y) => (ganador && y === 1 ? 2 : 1)), fila.map(() => 1)],
+    inv: [fila.map(() => 0), fila.map(() => 0)], diag: { 1: null, 2: null }, puentes: [], rastro: []
+  };
+  const bandera = (x, y, c) => linea(`M${x} ${y}V${y - 36}`, TRAZO[c], 3) +
+    `<g class="bandera" style="transform-origin: ${x}px ${y - 28}px">${linea(`M${x} ${y - 36}L${x + 25} ${y - 28}L${x} ${y - 20}Z`, TRAZO[c], 2, "#ffd866")}</g>`;
+  return svgCastillos(2, fila.length, dibujarCastillos(V) +
+    (ganador ? bandera(60, 22, ganador) : bandera(40, 32, 1) + bandera(120, 32, 2)));
+}
+
+function mostrarFinal(azul, rojo) {
+  const ganador = azul > rojo ? 1 : rojo > azul ? 2 : 0;
+  const dif = Math.abs(azul - rojo);
+  const casillas = `${dif} ${dif === 1 ? "casilla" : "casillas"}`;
+  $("final").className = ["empate", "victoria", "derrota"][ganador];
+  $("finalDibujo").innerHTML = castilloFinal(ganador);
+  $("finalTitulo").innerText = ["¡Empate!", "¡Has ganado!", "Gana la máquina"][ganador];
+  $("finalTexto").innerText = [
+    "Los dos castillos han acabado igual de grandes.",
+    `Tu castillo tiene ${casillas} más.`,
+    `Su castillo tiene ${casillas} más que el tuyo.`
+  ][ganador];
+  $("finalAzul").innerText = azul;
+  $("finalRojo").innerText = rojo;
+  $("finalAzul").style.flexGrow = azul;
+  $("finalRojo").style.flexGrow = rojo;
+  $("confeti").innerHTML = ganador !== 1 ? "" : Array(26).fill().map((_, i) =>
+    `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
+  decir(["Empate", "Has ganado", "Gana la máquina"][ganador] + `: ${azul} a ${rojo}.`);
+  $("final").showModal();
+}
+
+$("otraVez").addEventListener("click", () => empezar(modeloActual));
+$("verTablero").addEventListener("click", () => $("final").close());
+
 // ---------------- BOTONES ----------------
 function elegir(h, texto) {
   relojEnMarcha = true;
@@ -307,6 +352,9 @@ function elegir(h, texto) {
 
 function empezar(modelo) {
   partida++;
+  modeloActual = modelo;
+  finalAvisado = false;
+  if ($("final").open) $("final").close();
   S = nuevaPartida(modelo);
   $("agua").innerHTML = dibujarAgua(S.g);
   herramienta = apuntando = pintado = null;
