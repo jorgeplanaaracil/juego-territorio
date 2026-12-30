@@ -5,7 +5,7 @@ const num = (n) => String(n).replace(".", ",");
 const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let S = null;
-let herramienta = null;  // null, "invisible" o "zapadores"
+let herramienta = null;  // null, "torreon", "grua", "zapadores" o "invisible"
 let apuntando = null;    // { x, y, tipo, destinos }
 let ocupado = false;
 let partida = 0;
@@ -80,14 +80,18 @@ function pintar(opciones = {}) {
   document.body.className = S.fin ? "" : "turno-" + S.turno;
 
   const mio = S.turno === 1 && !S.fin && !ocupado;
-  boton("bInvisible", "Invisible", COSTE.invisible, mio && S.invisibles < MAX_INVISIBLES, herramienta === "invisible");
-  boton("bZapadores", "Zapadores", COSTE.zapadores, mio && !S.diag[1], herramienta === "zapadores");
-  boton("bDado", "Dado", COSTE.azar, mio && !S.azarUsado, false);
+  const alturas = V.g.flatMap((f, x) => f.map((c, y) => (c === 1 ? V.h[x][y] : 0)));
+  const puedeGrua = alturas.includes(2) || (alturas.includes(3) && !S.puenteHecho);
+  boton("bTorreon", COSTE.torreon, mio && alturas.includes(1), herramienta === "torreon");
+  boton("bConstructor", COSTE.grua, mio && puedeGrua, herramienta === "grua");
+  boton("bZapadores", COSTE.zapadores, mio && !S.diag[1], herramienta === "zapadores");
+  boton("bInvisible", COSTE.invisible, mio && S.invisibles < MAX_INVISIBLES, herramienta === "invisible");
+  boton("bDado", COSTE.azar, mio && !S.azarUsado, false);
   $("bPasar").disabled = !mio;
 }
 
-function boton(id, nombre, coste, activo, elegido) {
-  $(id).innerHTML = `${nombre}<small>${num(coste)}</small>`;
+function boton(id, coste, activo, elegido) {
+  $(id).querySelector("small").innerText = num(coste);
   $(id).disabled = !activo || S.mov < coste;
   $(id).setAttribute("aria-pressed", elegido);
 }
@@ -116,6 +120,16 @@ function pulsar(x, y) {
     return mover({ t: "zapadores", x: desde[0], y: desde[1], dx: x - desde[0], dy: y - desde[1], c: COSTE.zapadores });
   }
 
+  if (herramienta === "torreon") {
+    if (!de("torreon")) return decir("Elige una casilla tuya sin torreón.");
+    herramienta = null;
+    return mover(de("torreon"));
+  }
+  if (herramienta === "grua" && !(V.g[x][y] === 1 && V.h[x][y] === 3)) {
+    if (!de("grua")) return decir("El constructor va sobre un torreón tuyo.");
+    herramienta = null;
+    return mover(de("grua"));
+  }
   if (herramienta === "invisible") {
     if (!de("invisible")) return decir("Tiene que ser una casilla libre junto a tu castillo.");
     herramienta = null;
@@ -135,6 +149,7 @@ function pulsar(x, y) {
     if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
     const destinos = finalesPuente(V, x, y);
     if (destinos.length === 0) return decir("Desde aquí no hay dónde apoyar un puente.");
+    herramienta = null;
     apuntando = { x, y, tipo: "puente", destinos };
     decir("Elige dónde acaba el puente.");
     return pintar();
@@ -310,10 +325,44 @@ function castilloFinal(ganador) {
     g: [fila, fila], h: [fila.map((_, y) => (ganador && y === 1 ? 2 : 1)), fila.map(() => 1)],
     inv: [fila.map(() => 0), fila.map(() => 0)], diag: { 1: null, 2: null }, puentes: [], rastro: []
   };
-  const bandera = (x, y, c) => linea(`M${x} ${y}V${y - 36}`, TRAZO[c], 3) +
-    `<g class="bandera" style="transform-origin: ${x}px ${y - 28}px">${linea(`M${x} ${y - 36}L${x + 25} ${y - 28}L${x} ${y - 20}Z`, TRAZO[c], 2, "#ffd866")}</g>`;
+  const bandera = (x, y, c) => `<g class="izada">${linea(`M${x} ${y}V${y - 36}`, TRAZO[c], 3)}
+    <g class="bandera" style="transform-origin: ${x}px ${y - 28}px">${linea(`M${x} ${y - 36}L${x + 25} ${y - 28}L${x} ${y - 20}Z`, TRAZO[c], 2, "#ffd866")}</g></g>`;
   return svgCastillos(2, fila.length, dibujarCastillos(V) +
     (ganador ? bandera(60, 22, ganador) : bandera(40, 32, 1) + bandera(120, 32, 2)));
+}
+
+// Levanta el castillo pieza a pieza, dando la vuelta a la muralla, y al final
+// iza la bandera. Devuelve cuánto tarda en milisegundos.
+function construirCastillo() {
+  const dibujo = $("finalDibujo").querySelector("svg");
+  if (sinMovimiento) return 0;
+  const piezas = [...dibujo.children];
+  const primera = piezas.findIndex((p) => p.tagName === "use"); // antes solo hay suelo
+  const muralla = piezas.slice(primera).filter((p) => p.tagName !== "g");
+  const torres = piezas.slice(primera).filter((p) => p.tagName === "g" && !p.classList.contains("izada"));
+  const banderas = piezas.filter((p) => p.classList.contains("izada"));
+
+  const marco = dibujo.getBoundingClientRect();
+  const angulo = (p) => {
+    const r = p.getBoundingClientRect();
+    return Math.atan2(r.top + r.height / 2 - marco.top - marco.height / 2, r.left + r.width / 2 - marco.left - marco.width / 2);
+  };
+  const orden = muralla.map((p) => [angulo(p), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+
+  // Se envuelve cada pieza para no pisar su propia posición
+  const animar = (p, clase, ms) => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", clase);
+    g.style.animationDelay = `${ms}ms`;
+    p.replaceWith(g);
+    g.appendChild(p);
+  };
+  let ms = 350;
+  orden.forEach((p) => { animar(p, "cae", ms); ms += 75; });
+  ms += 120;
+  torres.forEach((p) => { animar(p, "cae", ms); ms += 260; });
+  banderas.forEach((p) => animar(p, "sube", ms));
+  return ms + 500;
 }
 
 function mostrarFinal(azul, rojo) {
@@ -332,10 +381,19 @@ function mostrarFinal(azul, rojo) {
   $("finalRojo").innerText = rojo;
   $("finalAzul").style.flexGrow = azul;
   $("finalRojo").style.flexGrow = rojo;
-  $("confeti").innerHTML = ganador !== 1 ? "" : Array(26).fill().map((_, i) =>
-    `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
   decir(["Empate", "Has ganado", "Gana la máquina"][ganador] + `: ${azul} a ${rojo}.`);
+  $("confeti").innerHTML = "";
   $("final").showModal();
+  const tarda = construirCastillo();
+  const esta = partida;
+  setTimeout(() => {
+    if (esta === partida) lanzarConfeti(ganador === 1);
+  }, tarda);
+}
+
+function lanzarConfeti(hay) {
+  $("confeti").innerHTML = !hay ? "" : Array(26).fill().map((_, i) =>
+    `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
 $("otraVez").addEventListener("click", () => empezar(modeloActual));
@@ -363,10 +421,12 @@ function empezar(modelo) {
   $("obra").innerHTML = "";
   ocupado = false;
   celdas.forEach((c) => c.classList.remove("ruleta", "impacto"));
-  decir("Eres azul. Pulsa junto a tu castillo para ampliarlo o una casilla tuya para levantar un torreón.");
+  decir("Eres azul. Pulsa junto a tu castillo para ampliarlo o elige una mecánica.");
   pintar();
 }
 
+$("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casilla tuya quieres reforzar."));
+$("bConstructor").addEventListener("click", () => elegir("grua", "Elige un torreón para poner el constructor, o un constructor para tender un puente."));
 $("bInvisible").addEventListener("click", () => elegir("invisible", "Elige una casilla libre junto a las tuyas."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));
 $("bDado").addEventListener("click", () => {
@@ -405,10 +465,10 @@ function minijuego(filas, extra = {}) {
 }
 
 const GUIA = [
-  { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Pulsa una casilla tuya", icono: ["T"],
+  { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón o pulsa una casilla tuya", icono: ["T"],
     dato: "Refuerza la casilla: nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",
     pasos: [["Una casilla cualquiera se puede perder", [".....", "aaarr", "....."]], ["Púlsala y levanta un torreón", [".....", "aaTrr", "....."]], ["El rival ya no puede con ella", ["...rr", "aaTrr", "...rr"]]] },
-  { nombre: "Constructor", coste: `+${num(COSTE.grua)} y ${num(COSTE.puente)} por puente`, gesto: "Pulsa un torreón tuyo", icono: ["C"],
+  { nombre: "Constructor", coste: `+${num(COSTE.grua)} y ${num(COSTE.puente)} por puente`, gesto: "Botón Constructor o pulsa un torreón", icono: ["C"],
     dato: "Cruza una casilla en línea recta, sea libre, agua o del rival. Un puente por turno. Cae si te conquistan el otro extremo.",
     pasos: [["Solo se puede poner en un torreón", ["a....", "aT#..", "a...."]], ["Púlsalo otra vez y elige dónde acaba", ["a....", "aC#..", "a...."]], ["El levadizo baja y ganas el otro lado", ["a....", "aC#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
   { nombre: "Zapadores", coste: `${num(COSTE.zapadores)} mov.`, gesto: "Botón Zapadores, casilla y dirección", icono: ["Z"],
@@ -424,6 +484,11 @@ const GUIA = [
 
 const DADO = `<svg viewBox="0 0 40 40" aria-hidden="true">${rect(3, 3, 34, 34, "#fff", "#33384a", 2, 7)}${
   [[12, 12], [28, 12], [20, 20], [12, 28], [28, 28]].map(([x, y]) => circulo(x, y, 3, "#33384a", "none", 0)).join("")}</svg>`;
+
+[["bTorreon", ["T"]], ["bConstructor", ["C"]], ["bZapadores", ["Z"]], ["bInvisible", ["g"]]].forEach(([id, filas]) => {
+  $(id).querySelector(".dibujo").innerHTML = minijuego(filas);
+});
+$("bDado").querySelector(".dibujo").innerHTML = DADO;
 
 GUIA.forEach((m) => {
   const t = document.createElement("article");

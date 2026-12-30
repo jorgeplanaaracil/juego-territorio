@@ -27,6 +27,16 @@
 .celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
 .celda.ruleta { background-color: var(--destello); }
+#mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 4px 8px; font-size: 14px; line-height: 1.2; border-radius: 14px; }
+#mecanicas .dibujo { display: block; width: 36px; height: 36px; }
+#mecanicas .dibujo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#mecanicas small { position: absolute; top: 6px; right: 6px; min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
+#mecanicas button[aria-pressed="true"] { border-color: var(--azul-relieve); background: var(--fondo-azul); box-shadow: 0 0 0 2px var(--azul-relieve); }
+#mecanicas button[aria-pressed="true"] small { background: var(--tarjeta); }
+#mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
+#mecanicas button:disabled .dibujo { filter: grayscale(1); opacity: 0.5; }
+#mecanicas button[aria-pressed="true"] .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
 #mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
 .opciones button { flex: 1 1 0; line-height: 1.2; padding: 8px 4px; }
 .opciones button small { display: block; color: var(--texto-suave); font-size: 13px; }
@@ -79,10 +89,14 @@
 #finalRojo { background: var(--rojo); color: var(--texto-rojo); }
 #final button { display: block; width: 100%; min-height: 48px; }
 #otraVez { margin-bottom: 8px; border-color: var(--azul); background: var(--azul); color: var(--texto-azul); font-weight: bold; box-shadow: inset 0 -4px var(--azul-relieve); }
+.cae { animation: caerPieza 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+@keyframes caerPieza { from { opacity: 0; transform: translateY(-34px); } 40% { opacity: 1; } }
+.sube { animation: izar 0.5s ease-out both; }
+@keyframes izar { from { opacity: 0; transform: translateY(34px); } }
 #confeti { position: absolute; inset: 0; pointer-events: none; }
 #confeti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; animation: caer 2s linear 2 both; }
 @keyframes caer { to { transform: translateY(560px) rotate(540deg); } }
-@media (prefers-reduced-motion: reduce) { #final[open], .bandera { animation: none; } #confeti { display: none; } }
+@media (prefers-reduced-motion: reduce) { #final[open], .bandera, .cae, .sube, #mecanicas .pico { animation: none !important; } #confeti { display: none; } }
 </style>
 </head>
 <body>
@@ -92,8 +106,13 @@
 </div>
 <div id="tablero"></div>
 <div id="mensaje" aria-live="polite"></div>
-<div class="opciones" role="group" aria-label="Mecánicas">
-  <button id="bInvisible"></button><button id="bZapadores"></button><button id="bDado"></button><button id="bPasar">Pasar<small>turno</small></button>
+<div id="mecanicas" role="group" aria-label="Mecánicas">
+  <button id="bTorreon"><span class="dibujo" aria-hidden="true"></span>Torreón<small></small></button>
+  <button id="bConstructor"><span class="dibujo" aria-hidden="true"></span>Constructor<small></small></button>
+  <button id="bZapadores"><span class="dibujo" aria-hidden="true"></span>Zapadores<small></small></button>
+  <button id="bInvisible"><span class="dibujo" aria-hidden="true"></span>Invisible<small></small></button>
+  <button id="bDado"><span class="dibujo" aria-hidden="true"></span>Dado<small></small></button>
+  <button id="bPasar"><span class="dibujo" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 9L22 20L9 31ZM22 9L35 20L22 31Z" fill="#33384a" stroke="#33384a" stroke-width="3" stroke-linejoin="round"/></svg></span>Pasar turno</button>
 </div>
 <div class="opciones" role="group" aria-label="Partida nueva">
   <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con agua</button>
@@ -111,8 +130,8 @@
   <button id="otraVez" autofocus>Jugar otra vez</button>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
-<script src="mecanicas.js?v=7"></script>
-<script src="castillos.js?v=7"></script>
-<script src="prueba.js?v=7"></script>
+<script src="mecanicas.js?v=8"></script>
+<script src="castillos.js?v=8"></script>
+<script src="prueba.js?v=8"></script>
 </body>
 </html>
