@@ -14,7 +14,7 @@ const COSTE = {
   niebla: 1.5,
   zapadores: 2,
   torreon: 1,    // subir de altura 1 a 2
-  grua: 1,  // subir de altura 2 a 3
+  grua: 0,  // gratis, pero necesita un torreón (altura 2 a 3)
   puente: 1,
   colono: 1,
   caballo: 3

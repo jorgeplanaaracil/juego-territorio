@@ -110,7 +110,7 @@ function pintar(opciones = {}) {
   const alturas = V.g.flatMap((f, x) => f.map((c, y) => (c === yo ? V.h[x][y] : 0)));
   const puedeGrua = alturas.includes(2) || (alturas.includes(3) && !S.puenteHecho);
   boton("bTorreon", COSTE.torreon, mio && alturas.includes(1), herramienta === "torreon");
-  boton("bConstructor", COSTE.grua, mio && puedeGrua, herramienta === "grua");
+  boton("bConstructor", COSTE.puente, mio && puedeGrua, herramienta === "grua");
   boton("bZapadores", COSTE.zapadores, mio && !S.diag[yo], herramienta === "zapadores");
   boton("bNiebla", COSTE.niebla, mio && !S.niebla[yo], herramienta === "niebla");
   boton("bCaballo", COSTE.caballo, mio && !S.caballos[yo] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
@@ -177,14 +177,7 @@ function pulsar(x, y) {
 
   const c = V.g[x][y], h = V.h[x][y];
   if (herramienta === "grua" && c === yo && h === 3) {
-    if (S.puenteHecho) return decir("Solo un puente por turno.");
-    if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
-    const destinos = finalesPuente(V, x, y);
-    if (destinos.length === 0) return decir("Desde aquí no hay dónde apoyar un puente.");
-    herramienta = null;
-    apuntando = { x, y, tipo: "puente", destinos };
-    decir("Elige dónde acaba el puente.");
-    return pintar();
+    return apuntarPuente(x, y);
   }
   const a = de("expandir") || de("conquistar");
   if (a) return mover(a);
@@ -193,11 +186,23 @@ function pulsar(x, y) {
   decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
 }
 
+// Pregunta hacia dónde va el puente, si se puede tender
+function apuntarPuente(x, y) {
+  if (S.puenteHecho) return decir("Solo un puente por turno.");
+  if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
+  const destinos = finalesPuente(vistaDe(S, yo), x, y);
+  if (destinos.length === 0) return decir("Desde aquí no hay dónde apoyar un puente.");
+  herramienta = null;
+  apuntando = { x, y, tipo: "puente", destinos };
+  decir("¿Hacia dónde tiendes el puente? Elige una casilla marcada.");
+  pintar();
+}
+
 // Lo que se dice tras una jugada tuya
 const HECHO = {
   expandir: "", conquistar: "Has abierto brecha.", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
-  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
+  grua: "Constructor listo.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
   caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
 };
 
@@ -206,7 +211,9 @@ async function mover(a) {
   if (r.anulada) return;
   decir(r.descubierta ? "¡Había castillo rival en la niebla! Pierdes el movimiento, pero ya ves esa casilla."
     : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : HECHO[a.t]);
-  if (!S.fin && S.turno === yo && S.mov < 1) terminarTurno();
+  if (S.fin || S.turno !== yo) return;
+  if (S.mov < 1) terminarTurno();
+  else if (a.t === "grua") apuntarPuente(a.x, a.y);
 }
 
 // ---------------- ANIMACIONES ----------------

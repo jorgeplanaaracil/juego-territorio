@@ -101,12 +101,18 @@ function buscarPlanes(S, ancho, limite = Infinity) {
       for (const a of jugadas(nodo.V)) {
         // El caballo solo le interesa donde el rival puede picar
         if (a.t === "caballo" && !(toca(nodo.V.g, a.x, a.y, 3 - j) && !protegida(nodo.V, a.x, a.y))) continue;
+        // Poner un constructor es gratis: con uno por plan basta
+        if (a.c === 0 && nodo.plan.some((b) => b.c === 0)) continue;
         const V = imaginar(nodo.V, a, j);
         const extra = nodo.extra + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "niebla" ? PESOS.niebla : 0);
         const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorar(V, j) + extra + Math.random() * 0.1 };
         const resto = V.mov * 2;
         if (resto === 0) {
           planes.push(nuevo);
+          continue;
+        }
+        if (resto === m) {
+          nodos.push(nuevo); // no gasta: se sigue pensando en este mismo paso
           continue;
         }
         const id = V.g.join() + V.h.join() + JSON.stringify([V.diag, V.caballos, V.niebla]);
