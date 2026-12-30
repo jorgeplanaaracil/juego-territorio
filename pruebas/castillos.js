@@ -93,26 +93,37 @@ function caballoTroya(c, abierto = false) {
     (abierto ? linea("M-8 3.5L-13 9", MADERA_OSCURA, 3) : linea("M-3.5 -4V3.5", MADERA_OSCURA, 1.2));
 }
 
-// Fuelle y brasero que fabrican la niebla, centrados en 0,0. soplando: se mueve
-function fuelle(c, soplando = false) {
-  const t = TRAZO[c];
-  return linea("M3 6L1 15M15 6L17 15", t, 2.4) + linea("M1 1Q1 9 9 9Q17 9 17 1Z", t, 1.7, PIEDRA) +
-    circulo(5, 0, 2.6, "#ff8a3c", "#b8431a", 1) + circulo(9, -1, 2.8, "#ffb347", "#b8431a", 1) + circulo(13, 0, 2.6, "#ff8a3c", "#b8431a", 1) +
-    linea("M0 3L-4 4", t, 4.4) + linea("M0 3L-4 4", PIEDRA, 2) +
-    linea("M-4 4L-17 11L-16 3Z", t, 1.2, OSCURO[c]) + linea("M-4 5L-15 12Q-18 13 -18 9Z", t, 1.5, MADERA) +
-    `<g class="${soplando ? "soplando" : ""}">${linea("M-4 3L-16 -5Q-19 -6 -19 -2Z", t, 1.5, MADERA)}${linea("M-18 -4L-21 -6", t, 2.6)}</g>`;
-}
-
 const NUBE = linea("M-9 5Q-13 5 -12 1Q-11 -3 -7 -3Q-6 -8 -1 -7Q4 -9 6 -4Q11 -5 11 0Q12 5 8 5Z", "#a9afc0", 1.3, "#eef0f6");
 
-// Bocanadas sobre las casillas con niebla. Va aparte para que no salten al repintar
-const casillasConNiebla = (V) => V.nieblas.filter((n) => V.inv[n.x][n.y]);
-function dibujarNiebla(V) {
-  return casillasConNiebla(V).map((n) => {
-    const [cx, cy] = centro(n.x, n.y);
-    return `<g transform="translate(${cx + 4} ${cy})">` + [[-13, -9], [5, -12], [-5, -14]].map(([x, y], i) =>
-      `<g class="bocanada" style="--x: ${x}px; --y: ${y}px; animation-delay: ${-1.1 * i}s">${NUBE}</g>`).join("") + "</g>";
-  }).join("");
+// Caldero que fabrica la niebla, centrado en 0,0. La llama mengua según lo que queda
+function caldero(c, quedan = TURNOS_NIEBLA) {
+  const t = TRAZO[c], fuego = 0.45 + 0.45 * quedan / TURNOS_NIEBLA;
+  const llama = (x) => `<g transform="translate(${x} 15) scale(${fuego})"><g class="llama">${
+    linea("M0 -9Q5 -4 4 0Q3 3 0 3Q-3 3 -4 0Q-5 -4 0 -9Z", "#b8431a", 1.2, "#ff8a3c")}</g></g>`;
+  return llama(-4) + llama(4) + linea("M-9 9L-12 15M9 9L12 15", t, 3) +
+    linea("M-12 -3Q-15 12 0 13Q15 12 12 -3Z", t, 1.8, "#3a3f52") + linea("M-11 3H11", CLARO[c], 2.6) +
+    `<ellipse cx="0" cy="-3" rx="13" ry="4.4" fill="${PIEDRA}" stroke="${t}" stroke-width="1.8"/>
+     <ellipse cx="0" cy="-3" rx="10" ry="2.8" fill="#6fd6b0" stroke="${t}" stroke-width="1"/>`;
+}
+
+// Casillas cubiertas para quien mira: la niebla del rival (opaca) y la suya (se ve a través)
+function casillasConNiebla(V, jugador) {
+  const rival = [], mia = [];
+  const n = V.niebla[jugador];
+  V.g.forEach((fila, x) => fila.forEach((c, y) => {
+    if (V.velo?.[x][y]) rival.push([x, y]);
+    else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y]);
+  }));
+  return { rival, mia };
+}
+
+function dibujarNubes(casillas, opaca) {
+  if (casillas.length === 0) return "";
+  const fondo = casillas.map(([x, y]) => rect(y * Z - 0.5, x * Z - 0.5, Z + 1, Z + 1, "#e3e7ef", "none", 0, 5)).join("");
+  // Posiciones y tamaños variados, pero siempre los mismos en cada casilla
+  const nubes = casillas.map(([x, y]) => [[11, 13], [28, 27]].map(([a, b], i) =>
+    `<g transform="translate(${y * Z + a + (x * 7 + y * 5 + i * 3) % 7} ${x * Z + b + (x * 5 + y * 11 + i * 5) % 7}) scale(${1.15 + ((x + y + i) % 3) * 0.2})">${NUBE}</g>`).join("")).join("");
+  return `<g opacity="${opaca ? 1 : 0.38}">${fondo}<g class="deriva">${nubes}</g></g>`;
 }
 
 // Soldado con lanza y escudo, centrado en 0,0
@@ -159,8 +170,8 @@ function dibujarAgua(g) {
       i % 3 ? ola(i % 2 ? 17 : 11, 27, AGUA_OSCURA) : ""}</g>`).join("");
 }
 
-// Dibuja un estado { g, h, inv, diag, puentes, rastro } de cualquier tamaño.
-// opciones: ocultarZapador (jugador), puenteNuevo (índice), bases
+// Dibuja un estado { g, h, niebla, diag, puentes, rastro } de cualquier tamaño.
+// opciones: ocultarZapador (jugador), puenteNuevo (el objeto), bases
 function dibujarCastillos(V, opciones = {}) {
   const filas = V.g.length, columnas = V.g[0].length;
   const en = (x, y) => (x >= 0 && x < filas && y >= 0 && y < columnas ? V.g[x][y] : -1);
@@ -178,11 +189,7 @@ function dibujarCastillos(V, opciones = {}) {
       }
 
       suelo += rect(X - 0.3, Y - 0.3, Z + 0.6, Z + 0.6, PALIDO[c]);
-      if (V.inv[x][y]) {
-        suelo += rect(X + 5, Y + 5, 30, 30, "#fff", "none", 0, 6);
-      } else {
-        suelo += linea(`M${X + 20} ${Y + 17}v6M${X + 17} ${Y + 20}h6`, CLARO[c], 1.4, "none", 'opacity="0.7"');
-      }
+      suelo += linea(`M${X + 20} ${Y + 17}v6M${X + 17} ${Y + 20}h6`, CLARO[c], 1.4, "none", 'opacity="0.7"');
 
       const fuera = LADOS.map(([a, b]) => en(x + a, y + b) !== c);
       fuera.forEach((si, k) => {
@@ -202,8 +209,10 @@ function dibujarCastillos(V, opciones = {}) {
         const p = V.puentes.filter((q) => q.x === x && q.y === y).pop();
         const giro = p ? (p.a < x ? 0 : p.b > y ? 90 : p.a > x ? 180 : 270) : 45;
         piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}${V.h[x][y] === 3 ? constructorPuentes(c, giro) : ""}</g>`;
-      } else if (V.nieblas?.some((n) => n.x === x && n.y === y) && !(V.caballos?.[c]?.x === x && V.caballos[c].y === y)) {
-        piezas += `<g transform="translate(${X + 21} ${Y + 20}) scale(0.78)">${fuelle(c, Boolean(V.inv[x][y]))}</g>`;
+      } else if (V.niebla?.[c]?.x === x && V.niebla[c].y === y) {
+        piezas += `<g transform="translate(${X + 20} ${Y + 20}) scale(0.9)">${caldero(c, V.niebla[c].quedan)}</g>` +
+          circulo(X + 33, Y + 8, 7.5, "#fff", TRAZO[c], 1.5) +
+          `<text x="${X + 33}" y="${Y + 12}" text-anchor="middle" font-size="11" font-weight="bold" fill="${TRAZO[c]}">${V.niebla[c].quedan}</text>`;
       } else if (V.aldeas?.some((v) => v.x === x && v.y === y)) {
         piezas += `<g transform="translate(${X + 20} ${Y + 21}) scale(0.85)">${aldea(c)}</g>`;
       } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
@@ -216,12 +225,12 @@ function dibujarCastillos(V, opciones = {}) {
   }
 
   const caminos = V.rastro.map((r) => camino(...centro(r.x, r.y), ...centro(r.a, r.b))).join("");
-  const puentes = V.puentes.map((p, i) => {
+  const puentes = V.puentes.map((p) => {
     if (V.g[(p.x + p.a) / 2][(p.y + p.b) / 2] === p.c) return ""; // ya es castillo: no hace falta
     const dx = Math.sign(p.a - p.x), dy = Math.sign(p.b - p.y);
     const [cx, cy] = centro(p.x, p.y);
     return `<g transform="translate(${cx + dy * 11} ${cy + dx * 11}) rotate(${dx ? dx * 90 : dy > 0 ? 0 : 180})">
-      <g class="${i === opciones.puenteNuevo ? "bajando" : ""}">${levadizo(p.c)}</g></g>`;
+      <g class="${p === opciones.puenteNuevo ? "bajando" : ""}">${levadizo(p.c)}</g></g>`;
   }).join("");
   const tropas = [1, 2].map((c) => {
     const d = V.diag[c];
