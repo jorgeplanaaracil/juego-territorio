@@ -33,7 +33,7 @@ $("tablero").addEventListener("animationend", (e) => e.target.classList.remove("
 
 const capa = document.createElement("div");
 capa.id = "castillos";
-capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="obra"></g>`);
+capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="niebla"></g><g id="soplo"></g><g id="obra"></g>`);
 $("tablero").appendChild(capa);
 
 function pintar(opciones = {}) {
@@ -62,6 +62,11 @@ function pintar(opciones = {}) {
   }
   pintado = V.g.flat();
   $("escena").innerHTML = dibujarCastillos(V, { bases: true, ...opciones });
+  const conNiebla = JSON.stringify(casillasConNiebla(V));
+  if ($("niebla").dataset.casillas !== conNiebla) {
+    $("niebla").dataset.casillas = conNiebla;
+    $("niebla").innerHTML = dibujarNiebla(V);
+  }
 
   [["azulTexto", "Azul", 1], ["neutrasTexto", "Libres", 0], ["rojoTexto", "Rojo", 2]].forEach(([id, n, k]) => {
     $(id).innerText = cuenta[k];
@@ -86,6 +91,7 @@ function pintar(opciones = {}) {
   boton("bConstructor", COSTE.grua, mio && puedeGrua, herramienta === "grua");
   boton("bZapadores", COSTE.zapadores, mio && !S.diag[1], herramienta === "zapadores");
   boton("bInvisible", COSTE.invisible, mio && S.invisibles < MAX_INVISIBLES, herramienta === "invisible");
+  boton("bCaballo", COSTE.caballo, mio && !S.caballos[1] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
   boton("bColono", COSTE.colono, mio && !S.colonoUsado, false);
   if (mio && caminosColono(V, 1).length === 0) $("bColono").disabled = true; // no puede llegar a ningún sitio
   $("bPasar").disabled = !mio;
@@ -97,6 +103,7 @@ function boton(id, coste, activo, elegido) {
   $(id).setAttribute("aria-pressed", elegido);
 }
 
+const plural = (n) => `${n} ${n === 1 ? "casilla" : "casillas"}`;
 const decir = (t) => { $("mensaje").innerText = t; };
 
 // ---------------- TU TURNO ----------------
@@ -131,6 +138,11 @@ function pulsar(x, y) {
     herramienta = null;
     return mover(de("grua"));
   }
+  if (herramienta === "caballo") {
+    if (!de("caballo")) return decir("Elige una casilla tuya normal: ni torreón, ni esquina, ni con niebla.");
+    herramienta = null;
+    return mover(de("caballo"));
+  }
   if (herramienta === "invisible") {
     if (!de("invisible")) return decir("Tiene que ser una casilla libre junto a tu castillo.");
     herramienta = null;
@@ -163,15 +175,16 @@ function pulsar(x, y) {
 }
 
 const HECHO = {
-  expandir: "", conquistar: "Has abierto brecha.", invisible: "Invisible colocada: solo la ves tú.",
+  expandir: "", conquistar: "Has abierto brecha.", invisible: "La niebla tapa la casilla: el rival la ve libre.",
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
-  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea."
+  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
+  caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
 };
 
 async function mover(a) {
   const r = await ejecutar(a);
   if (r.anulada) return;
-  decir(r.descubierta ? "¡Ahí había una invisible del rival! Movimiento perdido, pero la has descubierto." : HECHO[a.t]);
+  decir(r.descubierta ? "¡Ahí había niebla del rival! Pierdes el movimiento, pero la has levantado." : HECHO[a.t]);
   if (!S.fin && S.turno === 1 && S.mov < 1) terminarTurno();
 }
 
@@ -206,6 +219,18 @@ async function viajeColono(j, camino, llega) {
   $("obra").innerHTML = "";
 }
 
+// Se levanta la niebla de una casilla descubierta
+function levantarNiebla([x, y]) {
+  if (sinMovimiento) return;
+  const [cx, cy] = centro(x, y);
+  const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  g.setAttribute("transform", `translate(${cx} ${cy})`);
+  g.innerHTML = [[-24, -16], [24, -16], [0, -28], [-22, 12], [22, 12]].map(([a, b]) =>
+    `<g class="disipada" style="--x: ${a}px; --y: ${b}px">${NUBE}</g>`).join("");
+  $("soplo").appendChild(g);
+  setTimeout(() => g.remove(), 1000);
+}
+
 // Los zapadores avanzan picando hasta x,y y dejan detrás la doble línea
 const MS_AVANCE = 1300;
 async function avanzarZapadores(j, d, x, y) {
@@ -225,13 +250,48 @@ async function avanzarZapadores(j, d, x, y) {
   $("obra").innerHTML = "";
 }
 
+// El caballo aparece, tiembla, se abre la trampilla y saltan los soldados
+async function abrirCaballo(j) {
+  const esta = partida;
+  const { x, y } = S.caballos[j];
+  const [cx, cy] = centro(x, y);
+  // Qué casillas va a recuperar, sin tocar la partida todavía
+  const destinos = soltarCaballo(copiar(S), j).casillas.map(([a, b]) => centro(a, b));
+  if (destinos.length === 0) destinos.push([cx, cy]);
+  pintar({ ocultarCaballo: j });
+  const MS = 2700;
+  const inicio = performance.now();
+  let t = 0;
+  while (t < MS && esta === partida) {
+    t = Math.min(MS, performance.now() - inicio);
+    const sube = Math.min(1, t / 400);
+    const escala = sube < 1 ? sube * (2.2 - 0.9 * sube) : 1.3;
+    const tiembla = t > 500 && t < 1300 ? 6 * Math.sin(t / 28) : 0;
+    const salto = Math.max(0, Math.min(1, (t - 1650) / 650));
+    const tropa = salto === 0 ? "" : destinos.map(([a, b]) =>
+      `<g transform="translate(${cx + (a - cx) * salto} ${cy + (b - cy) * salto - 22 * Math.sin(salto * Math.PI)}) scale(${0.35 + 0.5 * salto})">${soldado(j)}</g>`).join("");
+    $("obra").innerHTML = `<g transform="translate(${cx} ${cy}) scale(${escala}) rotate(${tiembla})">${caballoTroya(j, t > 1300)}</g>${tropa}`;
+    await espera(16);
+  }
+  $("obra").innerHTML = "";
+}
+
 // Pasa el turno; si a quien empieza le avanzan los zapadores, antes se les ve cavar.
 // Devuelve null si mientras tanto se ha empezado otra partida.
 async function cambiarDeTurno() {
   const esta = partida;
   const j = 3 - S.turno;
-  const d = S.diag[j];
   ocupado = true;
+  let caballo = null;
+  if (haPicado(S, j)) {
+    if (!sinMovimiento) await abrirCaballo(j);
+    if (esta !== partida) return null;
+    caballo = soltarCaballo(S, j);
+    pintar();
+    if (!sinMovimiento) await espera(500);
+    if (esta !== partida) return null;
+  }
+  const d = S.diag[j];
   if (d && !sinMovimiento) {
     const previsto = pasarTurno(copiar(S));
     const llega = previsto.crecida || previsto.descubierta;
@@ -240,7 +300,9 @@ async function cambiarDeTurno() {
       if (esta !== partida) return null;
     }
   }
-  return pasarTurno(S);
+  const r = pasarTurno(S);
+  if (r.descubierta) levantarNiebla(r.descubierta);
+  return { ...r, caballo };
 }
 
 async function ejecutar(a) {
@@ -262,6 +324,7 @@ async function ejecutar(a) {
     ocupado = S.turno === 2;
   }
   pintar();
+  if (r.descubierta) levantarNiebla(r.descubierta);
   return r;
 }
 
@@ -270,7 +333,8 @@ async function terminarTurno() {
   const r = await cambiarDeTurno();
   if (!r) return;
   pintar();
-  if (r.descubierta) decir("Los zapadores de la máquina han chocado con tu invisible.");
+  if (r.caballo) decir(`¡Era un caballo de Troya! Pierdes ${plural(r.caballo.casillas.length + 1)}.`);
+  else if (r.descubierta) decir("Los zapadores de la máquina han chocado con tu niebla y la han levantado.");
   if (!S.fin) await turnoMaquina();
 }
 
@@ -278,7 +342,8 @@ async function terminarTurno() {
 const CUENTA = {
   expandir: "", conquistar: "La máquina abre brecha en tu castillo.", invisible: "La máquina ha puesto algo que no ves…",
   zapadores: "La máquina envía zapadores.", torreon: "La máquina levanta un torreón.",
-  grua: "La máquina prepara un constructor.", puente: "¡La máquina tiende un puente!", colono: "La máquina funda una aldea."
+  grua: "La máquina prepara un constructor.", puente: "¡La máquina tiende un puente!", colono: "La máquina funda una aldea.",
+  caballo: "La máquina ha puesto algo que no ves…" // igual que la niebla, para no dar pistas
 };
 
 async function turnoMaquina() {
@@ -299,7 +364,7 @@ async function turnoMaquina() {
     }
     const r = await ejecutar(a);
     if (esta !== partida) return;
-    decir(r.descubierta ? "La máquina ha chocado con tu invisible y la ha descubierto." : CUENTA[a.t]);
+    decir(r.descubierta ? "La máquina ha chocado con tu niebla y la ha levantado." : CUENTA[a.t]);
     if (r.descubierta) plan = [];
   }
   if (S.fin) {
@@ -313,7 +378,8 @@ async function turnoMaquina() {
   ocupado = false;
   restante = SEGUNDOS_TURNO * 1000;
   pintar();
-  if (r.descubierta) decir("Tus zapadores han descubierto una invisible del rival.");
+  if (r.caballo) decir(`¡Salen tus soldados del caballo! Ganas ${plural(r.caballo.casillas.length + 1)}.`);
+  else if (r.descubierta) decir("Tus zapadores han levantado una niebla del rival.");
   else if (r.crecida) decir("Tus zapadores avanzan.");
 }
 
@@ -453,7 +519,8 @@ function empezar(modelo) {
 
 $("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casilla tuya quieres reforzar."));
 $("bConstructor").addEventListener("click", () => elegir("grua", "Elige un torreón para poner el constructor, o un constructor para tender un puente."));
-$("bInvisible").addEventListener("click", () => elegir("invisible", "Elige una casilla libre junto a las tuyas."));
+$("bCaballo").addEventListener("click", () => elegir("caballo", "Elige una casilla tuya que quieras usar de cebo."));
+$("bInvisible").addEventListener("click", () => elegir("invisible", "Elige qué casilla libre junto a tu castillo quieres ocupar a escondidas."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));
 $("bColono").addEventListener("click", () => {
   if (ocupado || S.turno !== 1) return;
@@ -472,19 +539,22 @@ empezar("clasico");
 
 // ---------------- GUÍA ANIMADA ----------------
 // Cada fotograma: 3 filas de 5 casillas y su explicación, dibujado igual que el juego.
-// a azul, r rojo, # agua, g invisible, T torreón, C constructor, Z zapadores, A aldea, c colono andando
+// a azul, r rojo, # agua, g niebla, T torreón, C constructor, Z zapadores, H caballo escondido,
+// h caballo ya conquistado por el rival, A aldea, c colono andando
 const pasoHecho = (x, y, a, b) => ({ x, y, a, b, c: 1 });
 function minijuego(filas, extra = {}) {
   const celda = (f) => filas.map((fila) => [...fila].map(f));
   const V = {
-    g: celda((c) => ("agTCZA".includes(c) ? 1 : c === "r" ? 2 : c === "#" ? MURO : 0)),
+    g: celda((c) => ("agTCZAH".includes(c) ? 1 : "rh".includes(c) ? 2 : c === "#" ? MURO : 0)),
     h: celda((c) => (c === "T" ? 2 : c === "C" ? 3 : 1)),
     inv: celda((c) => (c === "g" ? 1 : 0)),
-    diag: { 1: null, 2: null }, puentes: [], rastro: [], aldeas: [], ...extra
+    diag: { 1: null, 2: null }, puentes: [], rastro: [], aldeas: [], caballos: { 1: null, 2: null }, nieblas: [], ...extra
   };
+  filas.forEach((f, x) => { if (f.includes("g")) V.nieblas.push({ x, y: f.indexOf("g"), c: 1 }); });
+  filas.forEach((f, x) => { if (/h/i.test(f)) V.caballos[1] = { x, y: f.search(/h/i) }; });
   filas.forEach((f, x) => { if (f.includes("A")) V.aldeas.push({ x, y: f.indexOf("A"), c: 1 }); });
   filas.forEach((f, x) => { if (f.includes("Z")) V.diag[1] = { x, y: f.indexOf("Z"), dx: -1, dy: 1 }; });
-  let dibujo = dibujarAgua(V.g) + dibujarCastillos(V);
+  let dibujo = dibujarAgua(V.g) + dibujarCastillos(V) + dibujarNiebla(V);
   filas.forEach((f, x) => {
     if (f.includes("c")) dibujo += `<g transform="translate(${f.indexOf("c") * Z + 20} ${x * Z + 20})"><g class="andando">${colono(1, -0.7)}</g></g>`;
   });
@@ -501,9 +571,12 @@ const GUIA = [
   { nombre: "Zapadores", coste: `${num(COSTE.zapadores)} mov.`, gesto: "Botón Zapadores, casilla y dirección", icono: ["Z"],
     dato: "Avanzan gratis al empezar cada turno tuyo, hasta que choquen o te conquisten su casilla. Un grupo activo por jugador.",
     pasos: [["Elige de dónde salen y hacia dónde", [".....", ".....", "aZ..."]], ["Siguiente turno: cavan una casilla", [".....", "..Z..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2)] }], ["Y otra más, sin gastar nada", ["...Z.", "..a..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2), pasoHecho(1, 2, 0, 3)] }]] },
-  { nombre: "Invisible", coste: `${num(COSTE.invisible)} mov.`, gesto: "Botón Invisible y una casilla libre", icono: ["g"],
-    dato: `Solo la ves tú. Máximo ${MAX_INVISIBLES} por turno. Se descubre si chocan con ella, si captura o si la subes a torreón.`,
-    pasos: [["Colócala junto a tu castillo", ["a....", "aa.rr", "a...r"]], ["Tú la ves así", ["a....", "aagrr", "a...r"]], ["El rival ve tu castillo sin ella", ["a....", "aa.rr", "a...r"]], ["Si intenta ocuparla, pierde el movimiento", ["a....", "aaarr", "a...r"]]] },
+  { nombre: "Niebla", coste: `${num(COSTE.invisible)} mov.`, gesto: "Botón Niebla y una casilla libre", icono: ["g"],
+    dato: `Ocupas la casilla sin que el rival lo vea. Se levanta si chocan con ella, si captura o si la subes a torreón. Máximo ${MAX_INVISIBLES} por turno.`,
+    pasos: [["Elige una casilla junto a tu castillo", ["a....", "aa.rr", "a...r"]], ["El fuelle la cubre de niebla: tú la ves así", ["a....", "aagrr", "a...r"]], ["El rival ve una casilla libre", ["a....", "aa.rr", "a...r"]], ["Si entra, pierde el movimiento y se levanta", ["a....", "aaarr", "a...r"]]] },
+  { nombre: "Caballo de Troya", coste: `${num(COSTE.caballo)} mov.`, gesto: "Botón Caballo y una casilla tuya", icono: ["H"],
+    dato: "Solo lo ves tú. Al empezar tu turno recuperas la casilla y las rivales de al lado que no estén protegidas. Uno escondido por jugador.",
+    pasos: [["Escóndelo en una casilla que quieras perder", ["..r..", "aaHrr", "....."]], ["El rival la conquista sin sospechar", ["..r..", "aahrr", "....."]], ["En tu turno salen los soldados", ["..a..", "aaaar", "....."]]] },
   { nombre: "Colono", coste: `${num(COSTE.colono)} mov.`, gesto: "Botón Colono: sale solo", icono: null,
     dato: "Funda una aldea en una casilla libre al azar a la que pueda llegar andando. El agua y el castillo rival le cortan el paso. Uno por turno.",
     pasos: [["Sale de tu castillo", ["ac...", "a.#..", "a.#.."]], ["Camina por casillas libres", ["a..c.", "a.#..", "a.#.."]], ["Se para donde quiere y funda una aldea", ["a....", "a.#.A", "a.#.."]]] }
@@ -511,7 +584,11 @@ const GUIA = [
 
 const COLONO = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(20 21) scale(1.12)">${colono(1, -0.7)}</g></svg>`;
 
-[["bTorreon", ["T"]], ["bConstructor", ["C"]], ["bZapadores", ["Z"]], ["bInvisible", ["g"]]].forEach(([id, filas]) => {
+$("bInvisible").querySelector(".dibujo").innerHTML =
+  `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${fuelle(1)}<g transform="translate(6 -10)">${NUBE}</g></svg>`;
+$("bCaballo").querySelector(".dibujo").innerHTML =
+  `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${caballoTroya(1)}</svg>`;
+[["bTorreon", ["T"]], ["bConstructor", ["C"]], ["bZapadores", ["Z"]]].forEach(([id, filas]) => {
   $(id).querySelector(".dibujo").innerHTML = minijuego(filas);
 });
 $("bColono").querySelector(".dibujo").innerHTML = COLONO;

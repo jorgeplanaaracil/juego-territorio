@@ -2,7 +2,8 @@
 // Reglas del modo castillos con mecánicas. No toca la página: solo calcula.
 // torreon: casilla reforzada. grua: el constructor, que va sobre un torreón y
 // tiende puentes. zapadores: avanzan solos en diagonal. colono: camina hasta una
-// casilla libre y funda una aldea.
+// casilla libre y funda una aldea. caballo: cebo en una casilla propia; si el rival
+// la conquista, al turno siguiente salen los soldados.
 // Los costes están juntos aquí para poder ajustarlos.
 const COSTE = {
   expandir: 1,
@@ -12,7 +13,8 @@ const COSTE = {
   torreon: 1,    // subir de altura 1 a 2
   grua: 1,  // subir de altura 2 a 3
   puente: 1,
-  colono: 1
+  colono: 1,
+  caballo: 3
 };
 const MAX_INVISIBLES = 2; // por turno
 const MOVIMIENTOS = 5;
@@ -124,6 +126,8 @@ function nuevaPartida(modelo) {
     colonoUsado: false,
     invisibles: 0,
     puentes: [],                                     // { x, y } torreón, { a, b } otro lado, c dueño
+    caballos: { 1: null, 2: null },                  // cebo de cada jugador: { x, y }
+    nieblas: [],                                     // fuelles que tapan (o taparon) una casilla
     aldeas: [],                                      // casillas fundadas por colonos
     rastro: [],                                      // camino de los zapadores, casilla a casilla
     fin: false
@@ -136,15 +140,19 @@ const copiar = (S) => ({
   h: S.h.map((f) => f.slice()),
   inv: S.inv.map((f) => f.slice()),
   diag: { ...S.diag },
+  caballos: { ...S.caballos },
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
   rastro: S.rastro.slice(),
-  aldeas: S.aldeas.slice()
+  aldeas: S.aldeas.slice(),
+  nieblas: S.nieblas.slice()
 });
 
-// Lo que ve un jugador: las invisibles del rival parecen libres
+// Lo que ve un jugador: las invisibles del rival parecen libres y no ve su caballo
 function vistaDe(S, jugador) {
   const V = copiar(S);
+  V.caballos[3 - jugador] = null; // el caballo del rival no se ve nunca
+  V.nieblas = S.nieblas.filter((n) => n.c === jugador || !S.inv[n.x][n.y]);
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       if (V.inv[x][y] && V.g[x][y] !== jugador) {
@@ -251,6 +259,8 @@ function capturarRodeadas(S) {
 // Hasta dónde podría llegar j sin que nadie le responda, contando la grua
 function alcance(S, j) {
   const t = S.g.map((f) => f.slice());
+  const cebo = S.caballos[j];
+  if (cebo) t[cebo.x][cebo.y] = j; // aunque la hayan conquistado, volverá a ser suya
   const es = (x, y) => t[x]?.[y] === j;
   let cambios = true;
   while (cambios) {
@@ -375,10 +385,21 @@ function jugadas(V, permitidas = null) {
           lista.push({ t: "conquistar", x, y, c: COSTE.conquistar });
         }
       } else if (c === j) {
-        if (V.h[x][y] === 1 && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
+        const cebo = V.caballos[j]?.x === x && V.caballos[j]?.y === y;
+        if (V.h[x][y] === 1 && !cebo && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
         if (V.h[x][y] === 2 && puede("grua", COSTE.grua)) lista.push({ t: "grua", x, y, c: COSTE.grua });
         if (V.h[x][y] === 3 && !V.puenteHecho && puede("grua", COSTE.puente)) {
           for (const [a, b] of finalesPuente(V, x, y)) lista.push({ t: "puente", x: a, y: b, desde: [x, y], c: COSTE.puente });
+        }
+      }
+    }
+  }
+  if (!V.caballos[j] && puede("caballo", COSTE.caballo)) {
+    for (let x = 0; x < size; x++) {
+      for (let y = 0; y < size; y++) {
+        // Ni en la esquina ni en un torreón: no se pueden conquistar y nadie picaría
+        if (V.g[x][y] === j && V.h[x][y] === 1 && !V.inv[x][y] && !esEsquina(x, y)) {
+          lista.push({ t: "caballo", x, y, c: COSTE.caballo });
         }
       }
     }
@@ -409,6 +430,8 @@ function hacer(S, a) {
         S.aldeas.push({ x, y, c: j });
       }
     }
+  } else if (a.t === "caballo") {
+    S.caballos[j] = { x: a.x, y: a.y };
   } else if (a.t === "torreon" || a.t === "grua") {
     S.h[a.x][a.y]++;
     S.inv[a.x][a.y] = 0;
@@ -421,6 +444,7 @@ function hacer(S, a) {
       tomar(S, a.x, a.y, j);
       if (a.t === "invisible") {
         S.inv[a.x][a.y] = 1;
+        S.nieblas.push({ x: a.x, y: a.y, c: j });
         S.invisibles++;
       }
       if (a.t === "puente") S.puentes.push({ x: a.desde[0], y: a.desde[1], a: a.x, b: a.y, c: j });
@@ -445,18 +469,47 @@ function resolver(S, j, seguras = true) {
   S.puentes = S.puentes.filter((p) => unidas(p) && S.h[p.x][p.y] >= 2);
   S.rastro = S.rastro.filter(unidas);
   S.aldeas = S.aldeas.filter((v) => S.g[v.x][v.y] === v.c);
+  S.nieblas = S.nieblas.filter((n) => S.g[n.x][n.y] === n.c);
 
   if (!S.g.some((f) => f.includes(0))) {
+    // Última jugada: si alguien ha picado, los soldados salen antes de contar
+    S.ultimoCaballo = null;
+    for (const k of [1, 2]) {
+      if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, ...asaltar(S, k) };
+    }
     S.fin = true;
     S.inv = gridVacio();
   }
+}
+
+// ---------------- CABALLO DE TROYA ----------------
+const haPicado = (S, j) => S.caballos[j] !== null && S.g[S.caballos[j].x][S.caballos[j].y] === 3 - j;
+
+// Recupera el cebo y las rivales que lo tocan, si no están protegidas
+function asaltar(S, j) {
+  const { x, y } = S.caballos[j];
+  S.caballos[j] = null;
+  tomar(S, x, y, j);
+  const casillas = DIRS.map(([dx, dy]) => [x + dx, y + dy])
+    .filter(([a, b]) => S.g[a]?.[b] === 3 - j && !protegida(S, a, b));
+  casillas.forEach(([a, b]) => tomar(S, a, b, j));
+  S.golpe = [];
+  capturarLineas(S, j);
+  return { x, y, casillas };
+}
+
+function soltarCaballo(S, j) {
+  if (!haPicado(S, j)) return null;
+  const r = asaltar(S, j);
+  resolver(S, j);
+  return r;
 }
 
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
   const j = 3 - S.turno;
   Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, invisibles: 0 });
-  const r = { crecida: null, descubierta: null };
+  const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j) };
   const d = S.diag[j];
   if (!d) return r;
 
@@ -479,7 +532,7 @@ function pasarTurno(S) {
 
 // ---------------- MÁQUINA ----------------
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, invisible: 1.2 };
+const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, caballo: 3, invisible: 1.2 };
 
 function valorarM(S, j) {
   let nota = 0, dif = 0, libres = 0;
@@ -512,6 +565,10 @@ function valorarM(S, j) {
     }
     const signo = k === j ? 1 : -1;
     nota += signo * torres[k] * PESOS.grua * Math.min(1, libres / 30);
+    const cebo = S.caballos[k];
+    if (cebo && S.g[cebo.x][cebo.y] === k) {
+      nota += signo * PESOS.caballo * (toca(S.g, cebo.x, cebo.y, 3 - k) && !protegida(S, cebo.x, cebo.y) ? 1 : 0.15);
+    }
     const d = S.diag[k];
     if (d) {
       let { x, y } = d;
@@ -544,13 +601,16 @@ function pensarM(S, ancho = 3, permitidas = null) {
       if (nodo.plan.length > 0 && (!mejor || nodo.nota > mejor.nota)) mejor = nodo;
       if (nodo.V.fin) continue;
       for (const a of jugadas(nodo.V, permitidas)) {
+        // El caballo solo le interesa donde el rival puede picar
+        if (a.t === "caballo" && !(toca(nodo.V.g, a.x, a.y, 3 - j) && !protegida(nodo.V, a.x, a.y))) continue;
         const V = copiar(nodo.V);
         if (a.t === "colono") {
           V.mov -= a.c; // no sabe dónde caerá: lo valora como casilla y media
           V.colonoUsado = true;
         } else {
           V.mov -= a.c;
-          if (a.t === "torreon" || a.t === "grua") V.h[a.x][a.y]++;
+          if (a.t === "caballo") V.caballos[j] = { x: a.x, y: a.y };
+          else if (a.t === "torreon" || a.t === "grua") V.h[a.x][a.y]++;
           else {
             tomar(V, a.x, a.y, j);
             if (a.t === "invisible") {
@@ -564,7 +624,7 @@ function pensarM(S, ancho = 3, permitidas = null) {
         }
         const extra = (nodo.extra || 0) + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "invisible" ? PESOS.invisible : 0);
         const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorarM(V, j) + extra + Math.random() * 0.1 };
-        const id = V.g.join() + V.h.join() + V.inv.join() + JSON.stringify(V.diag);
+        const id = V.g.join() + V.h.join() + V.inv.join() + JSON.stringify([V.diag, V.caballos]);
         const destino = V.mov * 2;
         if (destino === 0) {
           if (!mejor || nuevo.nota > mejor.nota) mejor = nuevo;

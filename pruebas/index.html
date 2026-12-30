@@ -20,19 +20,26 @@
 .bajando { animation: bajar 0.6s ease-out; transform-origin: 0 0; }
 @keyframes bajar { from { transform: scaleX(0); } }
 .mini .pico, .icono .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
+.bocanada { animation: bocanada 3.3s ease-out infinite both; }
+@keyframes bocanada { 0% { transform: scale(0.3); opacity: 0; } 25% { opacity: 0.9; } 70% { opacity: 0.7; } 100% { transform: translate(var(--x), var(--y)) scale(1.05); opacity: 0; } }
+.disipada { animation: disipar 0.95s ease-out both; }
+@keyframes disipar { from { transform: scale(1); opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(1.7); opacity: 0; } }
+.soplando { animation: soplar 0.7s ease-in-out infinite alternate; transform-origin: -4px 3px; }
+@keyframes soplar { 0%, 45% { transform: rotate(0); } 100% { transform: rotate(17deg); } }
 .andando { animation: andar 0.35s ease-in-out infinite alternate; }
 @keyframes andar { from { transform: translateY(0); } to { transform: translateY(-3px); } }
 @keyframes picar { from { transform: rotate(-32deg); } to { transform: rotate(12deg); } }
 .ola { animation: mecer 1.6s ease-in-out infinite alternate; }
 @keyframes mecer { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando, .andando { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .bocanada { animation: none; opacity: 0.6; } .ola, .pico, .bajando, .andando, .soplando { animation: none !important; } }
 .celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
-#mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 4px 8px; font-size: 14px; line-height: 1.2; border-radius: 14px; }
+#mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+#bPasar { grid-column: span 2; }
+#mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 13px 1px 8px; font-size: clamp(11px, 3.5vw, 14px); line-height: 1.2; border-radius: 14px; }
 #mecanicas .dibujo { display: block; width: 36px; height: 36px; }
 #mecanicas .dibujo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-#mecanicas small { position: absolute; top: 6px; right: 6px; min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
+#mecanicas small { position: absolute; top: -6px; right: -3px; border: 2px solid var(--tarjeta); min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
 #mecanicas button[aria-pressed="true"] { border-color: var(--azul-relieve); background: var(--fondo-azul); box-shadow: 0 0 0 2px var(--azul-relieve); }
 #mecanicas button[aria-pressed="true"] small { background: var(--tarjeta); }
 #mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
@@ -111,7 +118,8 @@
   <button id="bTorreon"><span class="dibujo" aria-hidden="true"></span>Torreón<small></small></button>
   <button id="bConstructor"><span class="dibujo" aria-hidden="true"></span>Constructor<small></small></button>
   <button id="bZapadores"><span class="dibujo" aria-hidden="true"></span>Zapadores<small></small></button>
-  <button id="bInvisible"><span class="dibujo" aria-hidden="true"></span>Invisible<small></small></button>
+  <button id="bInvisible"><span class="dibujo" aria-hidden="true"></span>Niebla<small></small></button>
+  <button id="bCaballo"><span class="dibujo" aria-hidden="true"></span>Caballo<small></small></button>
   <button id="bColono"><span class="dibujo" aria-hidden="true"></span>Colono<small></small></button>
   <button id="bPasar"><span class="dibujo" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 9L22 20L9 31ZM22 9L35 20L22 31Z" fill="#33384a" stroke="#33384a" stroke-width="3" stroke-linejoin="round"/></svg></span>Pasar turno</button>
 </div>
@@ -131,8 +139,8 @@
   <button id="otraVez" autofocus>Jugar otra vez</button>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
-<script src="mecanicas.js?v=10"></script>
-<script src="castillos.js?v=10"></script>
-<script src="prueba.js?v=10"></script>
+<script src="mecanicas.js?v=11"></script>
+<script src="castillos.js?v=11"></script>
+<script src="prueba.js?v=11"></script>
 </body>
 </html>

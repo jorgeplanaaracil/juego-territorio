@@ -81,6 +81,48 @@ function colono(c, paso = 0, haciaIzquierda = false, martillo = null) {
     ${linea("M-5 -10Q-4 -16 0 -16Q4 -16 5 -10Z", TRAZO[c], 1.5, MADERA)}${linea("M-9 -10H9", TRAZO[c], 4)}${linea("M-9 -10H9", MADERA, 1.8)}</g>`;
 }
 
+// Caballo de Troya visto de lado, centrado en 0,0. abierto: con la trampilla bajada
+function caballoTroya(c, abierto = false) {
+  const patas = "M-9 11V3M-4 11V3M4 11V3M9 11V3", crin = "M3.5 -7L7.5 -17.5L11 -20";
+  return rect(-15, 11, 30, 4, MADERA_OSCURA, TRAZO[c], 1.5, 1.5) +
+    circulo(-10, 16, 3.4, MADERA, TRAZO[c], 1.5) + circulo(10, 16, 3.4, MADERA, TRAZO[c], 1.5) +
+    linea(patas, TRAZO[c], 5) + linea(patas, MADERA, 2.4) + linea("M-13 -3Q-19 0 -17 7", TRAZO[c], 3.4) +
+    linea("M-13 5V-3Q-12 -7 -7 -7H4L8 -17L12 -19L13 -16L19 -11L17 -7L12 -8L12 3Q12 5 10 5Z", TRAZO[c], 1.8, MADERA) +
+    linea(crin, TRAZO[c], 5) + linea(crin, CLARO[c], 2.6) + circulo(13, -13, 1.1, TRAZO[c], "none", 0) +
+    rect(-8, -4, 9, 7.5, abierto ? TRAZO[c] : "#c98d50", MADERA_OSCURA, 1.3, 1) +
+    (abierto ? linea("M-8 3.5L-13 9", MADERA_OSCURA, 3) : linea("M-3.5 -4V3.5", MADERA_OSCURA, 1.2));
+}
+
+// Fuelle y brasero que fabrican la niebla, centrados en 0,0. soplando: se mueve
+function fuelle(c, soplando = false) {
+  const t = TRAZO[c];
+  return linea("M3 6L1 15M15 6L17 15", t, 2.4) + linea("M1 1Q1 9 9 9Q17 9 17 1Z", t, 1.7, PIEDRA) +
+    circulo(5, 0, 2.6, "#ff8a3c", "#b8431a", 1) + circulo(9, -1, 2.8, "#ffb347", "#b8431a", 1) + circulo(13, 0, 2.6, "#ff8a3c", "#b8431a", 1) +
+    linea("M0 3L-4 4", t, 4.4) + linea("M0 3L-4 4", PIEDRA, 2) +
+    linea("M-4 4L-17 11L-16 3Z", t, 1.2, OSCURO[c]) + linea("M-4 5L-15 12Q-18 13 -18 9Z", t, 1.5, MADERA) +
+    `<g class="${soplando ? "soplando" : ""}">${linea("M-4 3L-16 -5Q-19 -6 -19 -2Z", t, 1.5, MADERA)}${linea("M-18 -4L-21 -6", t, 2.6)}</g>`;
+}
+
+const NUBE = linea("M-9 5Q-13 5 -12 1Q-11 -3 -7 -3Q-6 -8 -1 -7Q4 -9 6 -4Q11 -5 11 0Q12 5 8 5Z", "#a9afc0", 1.3, "#eef0f6");
+
+// Bocanadas sobre las casillas con niebla. Va aparte para que no salten al repintar
+const casillasConNiebla = (V) => V.nieblas.filter((n) => V.inv[n.x][n.y]);
+function dibujarNiebla(V) {
+  return casillasConNiebla(V).map((n) => {
+    const [cx, cy] = centro(n.x, n.y);
+    return `<g transform="translate(${cx + 4} ${cy})">` + [[-13, -9], [5, -12], [-5, -14]].map(([x, y], i) =>
+      `<g class="bocanada" style="--x: ${x}px; --y: ${y}px; animation-delay: ${-1.1 * i}s">${NUBE}</g>`).join("") + "</g>";
+  }).join("");
+}
+
+// Soldado con lanza y escudo, centrado en 0,0
+function soldado(c) {
+  return linea("M-3 7V13M3 7V13", TRAZO[c], 3.2) + linea("M11 12V-15", TRAZO[c], 3.2) + linea("M11 12V-13", MADERA, 1.4) +
+    linea("M8.6 -12L11 -18L13.4 -12Z", TRAZO[c], 1, "#c3c8d4") + linea("M-6.5 8Q-7 -3 0 -3Q7 -3 6.5 8Z", TRAZO[c], 1.7, CLARO[c]) +
+    circulo(0, -7, 5.2, "#f3cfa5", TRAZO[c], 1.5) + linea("M-6 -7Q-6 -14 0 -14Q6 -14 6 -7L3 -8.5H-3Z", TRAZO[c], 1.5, PIEDRA) +
+    linea("M0 -14V-17", OSCURO[c], 3) + circulo(-7, 3, 4.6, OSCURO[c], TRAZO[c], 1.5);
+}
+
 const centro = (x, y) => [y * Z + 20, x * Z + 20];
 
 // Doble línea discontinua entre dos puntos del SVG
@@ -137,7 +179,7 @@ function dibujarCastillos(V, opciones = {}) {
 
       suelo += rect(X - 0.3, Y - 0.3, Z + 0.6, Z + 0.6, PALIDO[c]);
       if (V.inv[x][y]) {
-        piezas += rect(X + 11, Y + 11, 18, 18, "#fff", OSCURO[c], 2.2, 5).replace("/>", ' stroke-dasharray="4 3.4"/>');
+        suelo += rect(X + 5, Y + 5, 30, 30, "#fff", "none", 0, 6);
       } else {
         suelo += linea(`M${X + 20} ${Y + 17}v6M${X + 17} ${Y + 20}h6`, CLARO[c], 1.4, "none", 'opacity="0.7"');
       }
@@ -160,6 +202,8 @@ function dibujarCastillos(V, opciones = {}) {
         const p = V.puentes.filter((q) => q.x === x && q.y === y).pop();
         const giro = p ? (p.a < x ? 0 : p.b > y ? 90 : p.a > x ? 180 : 270) : 45;
         piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}${V.h[x][y] === 3 ? constructorPuentes(c, giro) : ""}</g>`;
+      } else if (V.nieblas?.some((n) => n.x === x && n.y === y) && !(V.caballos?.[c]?.x === x && V.caballos[c].y === y)) {
+        piezas += `<g transform="translate(${X + 21} ${Y + 20}) scale(0.78)">${fuelle(c, Boolean(V.inv[x][y]))}</g>`;
       } else if (V.aldeas?.some((v) => v.x === x && v.y === y)) {
         piezas += `<g transform="translate(${X + 20} ${Y + 21}) scale(0.85)">${aldea(c)}</g>`;
       } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
@@ -185,7 +229,15 @@ function dibujarCastillos(V, opciones = {}) {
       `<g transform="translate(${d.y * Z} ${d.x * Z})">${zapador(c, d.dx, d.dy)}</g>`;
   }).join("");
 
-  return suelo + muralla + caminos + puentes + piezas + tropas;
+  // El cebo, si quien mira es su dueño. Medio transparente cuando ya han picado
+  const cebos = [1, 2].map((c) => {
+    const k = V.caballos?.[c];
+    if (!k || opciones.ocultarCaballo === c) return "";
+    const [cx, cy] = centro(k.x, k.y);
+    return `<g transform="translate(${cx} ${cy}) scale(0.72)" opacity="${V.g[k.x][k.y] === c ? 1 : 0.6}">${caballoTroya(c)}</g>`;
+  }).join("");
+
+  return suelo + muralla + caminos + puentes + piezas + tropas + cebos;
 }
 
 const svgCastillos = (filas, columnas, contenido) =>
