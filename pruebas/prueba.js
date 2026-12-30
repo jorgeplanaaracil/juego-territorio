@@ -15,37 +15,44 @@ let pintado = null;
 const TRAZO = { 1: "#0a1f47", 2: "#4a0c0c" };
 const CLARO = { 1: "#6c9df2", 2: "#f28585" };
 const OSCURO = { 1: "#4576cf", 2: "#cf5e5e" };
+const PALIDO = { 1: "#dbe7fd", 2: "#fde0e0" };
+const PIEDRA = "#6b7080";
 const svg = (dentroSvg) => `<svg viewBox="0 0 40 40" aria-hidden="true">${dentroSvg}</svg>`;
 
-// Torre en el tono oscuro del jugador, para que resalte entre sus casillas
-function almenas(j) {
-  return `<path d="M2 36V-5H11V1H15.5V-5H24.5V1H29V-5H38V36Q38 38 36 38H4Q2 38 2 36Z"
-      fill="${OSCURO[j]}" stroke="${TRAZO[j]}" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M3 10H37M14 10V19M27 10V19M3 19H37M20 19V28M3 28H37M12 28V37M29 28V37" stroke="${CLARO[j]}" stroke-width="1.4"/>`;
+// Muralla: torre vista desde arriba, con las almenas alrededor
+function torre(j) {
+  const almenas = [[1, -3], [15.5, -3], [30, -3], [1, 12], [30, 12], [1, 27], [15.5, 27], [30, 27]];
+  return `<g stroke="${TRAZO[j]}" stroke-width="1.5">
+    <rect x="1" y="-3" width="38" height="39" rx="3" fill="${OSCURO[j]}" stroke-width="2"/>
+    ${almenas.map(([x, y]) => `<rect x="${x}" y="${y}" width="9" height="9" rx="1.5" fill="${CLARO[j]}"/>`).join("")}
+    <rect x="8" y="4" width="24" height="25" rx="2" fill="${PALIDO[j]}"/></g>`;
 }
 
-function catapulta(j) {
-  return `<g transform="translate(0 -3)" stroke="${TRAZO[j]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M5 27H33" stroke="#7a4a21" stroke-width="5"/>
-    <path d="M13 26L20 13L27 26" fill="none" stroke="#7a4a21" stroke-width="3.5"/>
-    <path d="M29 24L11 5" fill="none" stroke="#a8682f" stroke-width="3.5"/>
-    <path d="M4 5Q7 12 14 9" fill="#a8682f"/>
-    <circle cx="8.5" cy="2.5" r="4.5" fill="#6b7080"/>
-    <circle cx="10" cy="31" r="4" fill="#d9a066"/><circle cx="29" cy="31" r="4" fill="#d9a066"/></g>`;
+// Catapulta de cuchara vista desde arriba. giro: 0 arriba, 90 derecha...
+function catapulta(j, giro) {
+  return `<g transform="rotate(${giro} 20 17)" stroke="${TRAZO[j]}" stroke-linecap="round">
+    <path d="M20 33V10" stroke-width="8.4"/>
+    <path d="M20 33V10" stroke="${CLARO[j]}" stroke-width="5.4"/>
+    <rect x="12" y="24" width="16" height="5.5" rx="2.5" fill="${OSCURO[j]}" stroke-width="1.6"/>
+    <circle cx="20" cy="4" r="10.5" fill="${CLARO[j]}" stroke-width="2.2"/>
+    <circle cx="20" cy="4" r="6.4" fill="${OSCURO[j]}" stroke-width="1.6"/>
+    <circle cx="20" cy="4" r="3.9" fill="${PIEDRA}" stroke-width="1.3"/></g>`;
 }
 
 // Apunta hacia arriba y se gira hacia la diagonal
 function ballesta(j, dx, dy) {
   const giro = dx < 0 ? (dy > 0 ? 45 : -45) : (dy > 0 ? 135 : -135);
-  return `<g transform="rotate(${giro} 20 20) translate(20 20) scale(1.55) translate(-20 -20)" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M4 19Q8 7 20 8Q32 7 36 19" stroke="#fff" stroke-width="8"/>
-    <path d="M20 5V36" stroke="#fff" stroke-width="10"/>
-    <path d="M4 19L20 27L36 19" stroke="${TRAZO[j]}" stroke-width="1.6"/>
-    <path d="M20 9V36" stroke="#a8682f" stroke-width="6"/>
-    <path d="M4 19Q8 7 20 8Q32 7 36 19" stroke="#7a4a21" stroke-width="4"/>
-    <path d="M20 27V3" stroke="${TRAZO[j]}" stroke-width="2.4"/>
-    <path d="M20 -4L25 5H15Z" fill="${TRAZO[j]}" stroke="${TRAZO[j]}"/></g>`;
+  const arco = "M4 19Q8 7 20 8Q32 7 36 19";
+  return `<g transform="rotate(${giro} 20 20) translate(20 20) scale(1.5) translate(-20 -20)" fill="none"
+      stroke="${OSCURO[j]}" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${arco}M20 0V36" stroke="#fff" stroke-width="9"/>
+    <path d="M4 19L20 28L36 19" stroke-width="2"/>
+    <path d="M20 8V35" stroke-width="4.5"/>
+    <path d="${arco}" stroke-width="4"/>
+    <path d="M20 -4L26 6H14Z" fill="${OSCURO[j]}" stroke-width="1"/></g>`;
 }
+
+const giros = {}; // hacia dónde mira cada catapulta tras disparar
 
 // ---------------- PINTAR ----------------
 const celdas = [];
@@ -79,8 +86,8 @@ function pintar() {
     const d = V.diag[c];
     let dibujo = "";
     if (c === 1 || c === 2) {
-      if (h >= 2) dibujo += almenas(c);
-      if (h === 3) dibujo += catapulta(c);
+      if (h >= 2) dibujo += torre(c);
+      if (h === 3) dibujo += catapulta(c, giros[i] ?? 45);
       if (d && d.x === x && d.y === y) dibujo += ballesta(c, d.dx, d.dy);
     }
     const nuevo = dibujo ? svg(dibujo) : "";
@@ -186,11 +193,46 @@ const HECHO = {
 
 async function mover(a) {
   const r = await ejecutar(a);
+  if (r.anulada) return;
   decir(r.descubierta ? "¡Ahí había una invisible del rival! Movimiento perdido, pero la has descubierto." : HECHO[a.t]);
   if (!S.fin && S.turno === 1 && S.mov < 1) terminarTurno();
 }
 
+// La catapulta gira hacia el objetivo y la piedra vuela hasta él
+async function lanzarPiedra(a) {
+  const [ox, oy] = a.desde;
+  const origen = celdas[ox * size + oy];
+  const destino = celdas[a.x * size + a.y];
+  giros[ox * size + oy] = a.x < ox ? 0 : a.y > oy ? 90 : a.x > ox ? 180 : 270;
+  ocupado = true;
+  pintar();
+  if (sinMovimiento) return;
+  await espera(180);
+
+  const lado = origen.offsetWidth * 0.5;
+  const piedra = document.createElement("div");
+  piedra.className = "piedra";
+  piedra.style.width = piedra.style.height = `${lado}px`;
+  piedra.style.left = `${origen.offsetLeft + lado / 2}px`;
+  piedra.style.top = `${origen.offsetTop + lado / 2}px`;
+  $("tablero").appendChild(piedra);
+  const vx = destino.offsetLeft - origen.offsetLeft, vy = destino.offsetTop - origen.offsetTop;
+  piedra.animate([
+    { transform: "translate(0, 0) scale(0.7)" },
+    { transform: `translate(${vx / 2}px, ${vy / 2}px) scale(1.7)` },
+    { transform: `translate(${vx}px, ${vy}px) scale(0.8)` }
+  ], { duration: 420, fill: "forwards" });
+  await espera(420);
+  piedra.remove();
+}
+
 async function ejecutar(a) {
+  if (a.t === "tiro") {
+    const antesDeTirar = partida;
+    await lanzarPiedra(a);
+    if (antesDeTirar !== partida) return { descubierta: null, anulada: true };
+    ocupado = S.turno === 2;
+  }
   const antes = a.t === "azar" ? vistaDe(S, 1) : null;
   const estaPartida = partida;
   const r = hacer(S, a);
@@ -272,6 +314,8 @@ function empezar(modelo) {
   partida++;
   S = nuevaPartida(modelo);
   herramienta = apuntando = pintado = null;
+  Object.keys(giros).forEach((k) => delete giros[k]);
+  document.querySelectorAll(".piedra").forEach((p) => p.remove());
   ocupado = false;
   celdas.forEach((c) => c.classList.remove("ruleta", "impacto"));
   decir("Eres azul. Pulsa una casilla tuya para levantar una muralla o elige una mecánica.");

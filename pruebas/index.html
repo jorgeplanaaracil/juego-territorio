@@ -16,6 +16,8 @@
 .celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
 .celda.ruleta { background-color: var(--destello); --relieve: var(--destello-relieve); }
+#tablero { position: relative; }
+.piedra { position: absolute; z-index: 5; border-radius: 50%; background: #6b7080; border: 2px solid #33384a; pointer-events: none; }
 #mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
 .opciones button { flex: 1 1 0; line-height: 1.2; }
 .opciones button small { display: block; color: var(--texto-suave); font-size: 13px; }
@@ -49,6 +51,6 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: bol
 <li><b>Dado:</b> ocupa una casilla libre al azar. Una vez por turno.</li>
 </ul></details>
 <script src="mecanicas.js?v=1"></script>
-<script src="prueba.js?v=1"></script>
+<script src="prueba.js?v=2"></script>
 </body>
 </html>
