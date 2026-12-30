@@ -72,6 +72,31 @@ function camino(x1, y1, x2, y2) {
     linea(`M${x1 + k * nx} ${y1 + k * ny}L${x2 + k * nx} ${y2 + k * ny}`, MADERA_OSCURA, 3, "none", 'stroke-dasharray="4 5"')).join("");
 }
 
+// Agua: las casillas juntas forman una sola masa, con una línea de espuma alrededor.
+// Se dibuja aparte porque no cambia en toda la partida y así las olas no saltan.
+const AGUA = "#2a9aa6";
+const AGUA_OSCURA = "#1d7d89";
+
+function dibujarAgua(g) {
+  const es = (x, y) => g[x]?.[y] === MURO;
+  const casillas = [];
+  g.forEach((fila, x) => fila.forEach((c, y) => { if (c === MURO) casillas.push([x, y]); }));
+
+  // Todas las casillas metidas "margen" hacia dentro y unidas con sus vecinas
+  const masa = (margen, radio, color) => casillas.map(([x, y]) => {
+    const X = y * Z, Y = x * Z, lado = Z - 2 * margen;
+    return rect(X + margen, Y + margen, lado, lado, color, "none", 0, radio) +
+      (es(x, y + 1) ? rect(X + 20, Y + margen, Z, lado, color) : "") +
+      (es(x + 1, y) ? rect(X + margen, Y + 20, lado, Z, color) : "") +
+      (es(x, y + 1) && es(x + 1, y) && es(x + 1, y + 1) ? rect(X + 20, Y + 20, Z, Z, color) : "");
+  }).join("");
+  const ola = (x, y, color) => linea(`M${x} ${y}q3.5 -4 7 0t7 0`, color, 2, "none", 'class="ola"');
+
+  return masa(0.5, 8, AGUA_OSCURA) + masa(2, 7, "#d8f4f4") + masa(5, 5, AGUA) + casillas.map(([x, y], i) =>
+    `<g transform="translate(${y * Z} ${x * Z})">${ola(i % 2 ? 12 : 16, 17, "#8fdbe0")}${
+      i % 3 ? ola(i % 2 ? 17 : 11, 27, AGUA_OSCURA) : ""}</g>`).join("");
+}
+
 // Dibuja un estado { g, h, inv, diag, puentes, rastro } de cualquier tamaño.
 // opciones: ocultarZapador (jugador), puenteNuevo (índice), bases
 function dibujarCastillos(V, opciones = {}) {
@@ -84,9 +109,9 @@ function dibujarCastillos(V, opciones = {}) {
     for (let y = 0; y < columnas; y++) {
       const c = V.g[x][y], X = y * Z, Y = x * Z;
       if (!deAlguien(c)) {
-        suelo += rect(X + 1.5, Y + 1.5, 37, 37, c ? "#7d8498" : "#d6dae6", "none", 0, 6) +
-          rect(X + 1.5, Y + 1.5, 37, 33, c ? "#a3a9ba" : "#eceef4", "none", 0, 6);
-        if (c) suelo += linea(`M${X + 9} ${Y + 24}L${X + 15} ${Y + 12}L${X + 21} ${Y + 19}L${X + 26} ${Y + 11}L${X + 32} ${Y + 24}`, "#7d8498", 2);
+        if (c === 0) {
+          suelo += rect(X + 1.5, Y + 1.5, 37, 37, "#d6dae6", "none", 0, 6) + rect(X + 1.5, Y + 1.5, 37, 33, "#eceef4", "none", 0, 6);
+        }
         continue;
       }
 

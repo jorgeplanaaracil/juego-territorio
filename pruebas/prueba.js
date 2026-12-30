@@ -31,7 +31,7 @@ $("tablero").addEventListener("animationend", (e) => e.target.classList.remove("
 
 const capa = document.createElement("div");
 capa.id = "castillos";
-capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="escena"></g><g id="obra"></g>`);
+capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="obra"></g>`);
 $("tablero").appendChild(capa);
 
 function pintar(opciones = {}) {
@@ -135,7 +135,7 @@ function pulsar(x, y) {
   }
   const a = de("expandir") || de("conquistar") || de("torreon") || de("grua");
   if (a) return mover(a);
-  if (c === MURO) return decir("Es una roca: solo se cruza con un puente.");
+  if (c === MURO) return decir("Es agua: solo se cruza con un puente.");
   if (c === 2 && toca(V.g, x, y, 1)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
   decir(c === 1 ? "No te quedan movimientos para eso." : "No toca tu castillo.");
 }
@@ -308,6 +308,7 @@ function elegir(h, texto) {
 function empezar(modelo) {
   partida++;
   S = nuevaPartida(modelo);
+  $("agua").innerHTML = dibujarAgua(S.g);
   herramienta = apuntando = pintado = null;
   restante = SEGUNDOS_TURNO * 1000;
   relojEnMarcha = false;
@@ -337,7 +338,7 @@ empezar("clasico");
 
 // ---------------- GUÍA ANIMADA ----------------
 // Cada fotograma: 3 filas de 5 casillas y su explicación, dibujado igual que el juego.
-// a azul, r rojo, # roca, g invisible, T torreón, C constructor, Z zapadores, y ruleta
+// a azul, r rojo, # agua, g invisible, T torreón, C constructor, Z zapadores, y ruleta
 const pasoHecho = (x, y, a, b) => ({ x, y, a, b, c: 1 });
 function minijuego(filas, extra = {}) {
   const celda = (f) => filas.map((fila) => [...fila].map(f));
@@ -348,7 +349,7 @@ function minijuego(filas, extra = {}) {
     diag: { 1: null, 2: null }, puentes: [], rastro: [], ...extra
   };
   filas.forEach((f, x) => { if (f.includes("Z")) V.diag[1] = { x, y: f.indexOf("Z"), dx: -1, dy: 1 }; });
-  let dibujo = dibujarCastillos(V);
+  let dibujo = dibujarAgua(V.g) + dibujarCastillos(V);
   filas.forEach((f, x) => {
     if (f.includes("y")) dibujo += rect(f.indexOf("y") * Z + 2, x * Z + 2, 36, 36, "#ffd866", "#d9a92b", 2, 6);
   });
@@ -360,7 +361,7 @@ const GUIA = [
     dato: "Refuerza la casilla: nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",
     pasos: [["Una casilla cualquiera se puede perder", [".....", "aaarr", "....."]], ["Púlsala y levanta un torreón", [".....", "aaTrr", "....."]], ["El rival ya no puede con ella", ["...rr", "aaTrr", "...rr"]]] },
   { nombre: "Constructor", coste: `+${num(COSTE.grua)} y ${num(COSTE.puente)} por puente`, gesto: "Pulsa un torreón tuyo", icono: ["C"],
-    dato: "Cruza una casilla en línea recta, sea libre, roca o del rival. Un puente por turno. Cae si te conquistan el otro extremo.",
+    dato: "Cruza una casilla en línea recta, sea libre, agua o del rival. Un puente por turno. Cae si te conquistan el otro extremo.",
     pasos: [["Solo se puede poner en un torreón", ["a....", "aT#..", "a...."]], ["Púlsalo otra vez y elige dónde acaba", ["a....", "aC#..", "a...."]], ["El levadizo baja y ganas el otro lado", ["a....", "aC#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
   { nombre: "Zapadores", coste: `${num(COSTE.zapadores)} mov.`, gesto: "Botón Zapadores, casilla y dirección", icono: ["Z"],
     dato: "Avanzan gratis al empezar cada turno tuyo, hasta que choquen o te conquisten su casilla. Un grupo activo por jugador.",

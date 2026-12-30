@@ -21,7 +21,9 @@
 @keyframes bajar { from { transform: scaleX(0); } }
 .mini .pico, .icono .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
 @keyframes picar { from { transform: rotate(-32deg); } to { transform: rotate(12deg); } }
-@media (prefers-reduced-motion: reduce) { .pico, .bajando { animation: none !important; } }
+.ola { animation: mecer 1.6s ease-in-out infinite alternate; }
+@keyframes mecer { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando { animation: none !important; } }
 .celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
 .celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
 .celda.ruleta { background-color: var(--destello); }
@@ -73,14 +75,14 @@
   <button id="bInvisible"></button><button id="bZapadores"></button><button id="bDado"></button><button id="bPasar">Pasar<small>turno</small></button>
 </div>
 <div class="opciones" role="group" aria-label="Partida nueva">
-  <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con rocas</button>
+  <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con agua</button>
 </div>
 <details id="guia"><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small>El tiempo se para mientras lees</small></summary>
 <div id="tarjetas"></div>
 <button id="cerrarGuia">Volver a la partida</button>
 </details>
-<script src="mecanicas.js?v=5"></script>
-<script src="castillos.js?v=5"></script>
-<script src="prueba.js?v=5"></script>
+<script src="mecanicas.js?v=6"></script>
+<script src="castillos.js?v=6"></script>
+<script src="prueba.js?v=6"></script>
 </body>
 </html>
