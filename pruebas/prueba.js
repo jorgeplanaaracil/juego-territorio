@@ -144,7 +144,7 @@ function pulsar(x, y) {
   }
 
   const c = V.g[x][y], h = V.h[x][y];
-  if (c === 1 && h === 3) {
+  if (herramienta === "grua" && c === 1 && h === 3) {
     if (S.puenteHecho) return decir("Solo un puente por turno.");
     if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
     const destinos = finalesPuente(V, x, y);
@@ -154,17 +154,17 @@ function pulsar(x, y) {
     decir("Elige dónde acaba el puente.");
     return pintar();
   }
-  const a = de("expandir") || de("conquistar") || de("torreon") || de("grua");
+  const a = de("expandir") || de("conquistar");
   if (a) return mover(a);
   if (c === MURO) return decir("Es agua: solo se cruza con un puente.");
   if (c === 2 && toca(V.g, x, y, 1)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
-  decir(c === 1 ? "No te quedan movimientos para eso." : "No toca tu castillo.");
+  decir(c === 1 ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "No toca tu castillo.");
 }
 
 const HECHO = {
   expandir: "", conquistar: "Has abierto brecha.", invisible: "Invisible colocada: solo la ves tú.",
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
-  grua: "Constructor listo. Púlsalo para tender un puente.", puente: "¡Puente tendido!", azar: "El dado te da esta casilla."
+  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", azar: "El dado te da esta casilla."
 };
 
 async function mover(a) {
@@ -465,12 +465,12 @@ function minijuego(filas, extra = {}) {
 }
 
 const GUIA = [
-  { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón o pulsa una casilla tuya", icono: ["T"],
+  { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón y una casilla tuya", icono: ["T"],
     dato: "Refuerza la casilla: nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",
-    pasos: [["Una casilla cualquiera se puede perder", [".....", "aaarr", "....."]], ["Púlsala y levanta un torreón", [".....", "aaTrr", "....."]], ["El rival ya no puede con ella", ["...rr", "aaTrr", "...rr"]]] },
-  { nombre: "Constructor", coste: `+${num(COSTE.grua)} y ${num(COSTE.puente)} por puente`, gesto: "Botón Constructor o pulsa un torreón", icono: ["C"],
+    pasos: [["Una casilla cualquiera se puede perder", [".....", "aaarr", "....."]], ["Elígela y levanta un torreón", [".....", "aaTrr", "....."]], ["El rival ya no puede con ella", ["...rr", "aaTrr", "...rr"]]] },
+  { nombre: "Constructor", coste: `+${num(COSTE.grua)} y ${num(COSTE.puente)} por puente`, gesto: "Botón Constructor y un torreón tuyo", icono: ["C"],
     dato: "Cruza una casilla en línea recta, sea libre, agua o del rival. Un puente por turno. Cae si te conquistan el otro extremo.",
-    pasos: [["Solo se puede poner en un torreón", ["a....", "aT#..", "a...."]], ["Púlsalo otra vez y elige dónde acaba", ["a....", "aC#..", "a...."]], ["El levadizo baja y ganas el otro lado", ["a....", "aC#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
+    pasos: [["Solo se puede poner en un torreón", ["a....", "aT#..", "a...."]], ["Usa otra vez el botón y elige destino", ["a....", "aC#..", "a...."]], ["El levadizo baja y ganas el otro lado", ["a....", "aC#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
   { nombre: "Zapadores", coste: `${num(COSTE.zapadores)} mov.`, gesto: "Botón Zapadores, casilla y dirección", icono: ["Z"],
     dato: "Avanzan gratis al empezar cada turno tuyo, hasta que choquen o te conquisten su casilla. Un grupo activo por jugador.",
     pasos: [["Elige de dónde salen y hacia dónde", [".....", ".....", "aZ..."]], ["Siguiente turno: cavan una casilla", [".....", "..Z..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2)] }], ["Y otra más, sin gastar nada", ["...Z.", "..a..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2), pasoHecho(1, 2, 0, 3)] }]] },
