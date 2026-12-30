@@ -1,0 +1,522 @@
+// ==================== MECÁNICAS (EN PRUEBAS) ====================
+// Reglas del modo con mecánicas. No toca la página: solo calcula.
+// Los costes están juntos aquí para poder ajustarlos.
+const COSTE = {
+  expandir: 1,
+  conquistar: 2,
+  invisible: 1.5,
+  diagonal: 2,
+  muralla: 1,    // subir de altura 1 a 2
+  catapulta: 1,  // subir de altura 2 a 3
+  tiro: 1,
+  azar: 1
+};
+const MAX_INVISIBLES = 2; // por turno
+const MOVIMIENTOS = 5;
+const size = 10;
+const MURO = 3;
+
+// ---------------- MODELOS DE TABLERO ----------------
+function ponerBases(t) {
+  t[0][0] = 1;                 // Jugador A (Azul), esquina superior izquierda
+  t[size - 1][size - 1] = 2;   // Jugador B (Rojo), esquina inferior derecha
+  return t;
+}
+
+function gridVacio() {
+  return Array(size).fill().map(() => Array(size).fill(0));
+}
+
+function crearGridInicial(modeloElegido) {
+  return ponerBases(modeloElegido === "muros" ? crearMuros() : gridVacio());
+}
+
+// Mismo tablero (con sus muros) y solo las dos bases ocupadas
+function limpiarGrid(t) {
+  return ponerBases(t.map((fila) => fila.map((c) => (c === MURO ? MURO : 0))));
+}
+
+const azar = (n) => Math.floor(Math.random() * n);
+
+// Muros al azar: tramos de 1 a 3 casillas, cada uno con su gemelo girado 180°
+// para que el tablero sea igual visto desde las dos esquinas.
+function crearMuros() {
+  const objetivo = 10 + 2 * azar(4); // entre 10 y 16 casillas
+  let t = gridVacio();
+  let puestas = 0;
+
+  for (let intento = 0; intento < 300 && puestas < objetivo; intento++) {
+    const prueba = structuredClone(t);
+    let x = azar(size);
+    let y = azar(size);
+    let nuevas = 0;
+    const largo = Math.min(1 + azar(3), (objetivo - puestas) / 2);
+
+    for (let k = 0; k < largo; k++) {
+      if (x < 0 || x >= size || y < 0 || y >= size) break;
+      if (prueba[x][y] === 0) nuevas += 2;
+      prueba[x][y] = MURO;
+      prueba[size - 1 - x][size - 1 - y] = MURO;
+      if (azar(2)) x += azar(2) ? 1 : -1;
+      else y += azar(2) ? 1 : -1;
+    }
+
+    if (nuevas > 0 && tableroValido(prueba)) {
+      t = prueba;
+      puestas += nuevas;
+    }
+  }
+
+  return t;
+}
+
+// Bases despejadas, todo comunicado y sin callejones de una sola entrada
+function tableroValido(t) {
+  const libre = (x, y) => x >= 0 && x < size && y >= 0 && y < size && t[x][y] !== MURO;
+  const vecinas = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]
+    .filter(([a, b]) => libre(a, b));
+
+  let libres = 0;
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      const cercaDeBase = Math.min(x + y, 2 * (size - 1) - x - y) <= 2;
+      if (!libre(x, y)) {
+        if (cercaDeBase) return false;
+        continue;
+      }
+      libres++;
+      if (vecinas(x, y).length < 2) return false;
+    }
+  }
+
+  const vistas = new Set(["0,0"]);
+  const cola = [[0, 0]];
+  while (cola.length > 0) {
+    for (const [a, b] of vecinas(...cola.pop())) {
+      if (vistas.has(`${a},${b}`)) continue;
+      vistas.add(`${a},${b}`);
+      cola.push([a, b]);
+    }
+  }
+  return vistas.size === libres;
+}
+
+// ---------------- ESTADO ----------------
+const DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+const DIAGS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+const dentro = (x, y) => x >= 0 && x < size && y >= 0 && y < size;
+const esEsquina = (x, y) => (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
+const clave = (x, y) => x * size + y;
+
+function nuevaPartida(modelo) {
+  return {
+    g: crearGridInicial(modelo),                     // 0 libre, 1 azul, 2 rojo, 3 muro
+    h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 muralla, 3 catapulta
+    inv: gridVacio(),                                // 1 = invisible para el rival
+    diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
+    golpe: [],                                       // torres ya golpeadas en este turno
+    turno: 1,
+    mov: MOVIMIENTOS,
+    disparado: false,
+    azarUsado: false,
+    invisibles: 0,
+    fin: false
+  };
+}
+
+const copiar = (S) => ({
+  ...S,
+  g: S.g.map((f) => f.slice()),
+  h: S.h.map((f) => f.slice()),
+  inv: S.inv.map((f) => f.slice()),
+  diag: { ...S.diag },
+  golpe: S.golpe.slice()
+});
+
+// Lo que ve un jugador: las invisibles del rival parecen libres
+function vistaDe(S, jugador) {
+  const V = copiar(S);
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (V.inv[x][y] && V.g[x][y] !== jugador) {
+        V.g[x][y] = 0;
+        V.inv[x][y] = 0;
+      }
+    }
+  }
+  return V;
+}
+
+// ---------------- PROTECCIÓN ----------------
+// Una invisible no protege a sus vecinas: si lo hiciera, el rival la descubriría
+function protegida(S, x, y, t = S.g) {
+  const j = t[x][y];
+  if (S.inv[x][y]) return false;
+  if (esEsquina(x, y) || S.h[x][y] >= 2) return true;
+
+  const v = DIRS.map(([dx, dy]) => {
+    const a = x + dx, b = y + dy;
+    if (!dentro(a, b)) return MURO;
+    return S.inv[a][b] && t[a][b] === j ? 0 : t[a][b];
+  });
+  if (!v.includes(MURO)) return (v[0] === j && v[1] === j) || (v[2] === j && v[3] === j);
+  return v.filter((c) => c === j).length >= 2;
+}
+
+const toca = (t, x, y, j) => DIRS.some(([dx, dy]) => t[x + dx]?.[y + dy] === j);
+
+// ---------------- CAPTURAS Y ZONAS ----------------
+function tomar(S, x, y, j) {
+  S.g[x][y] = j;
+  S.h[x][y] = 1;
+  S.inv[x][y] = 0;
+}
+
+// Como en el juego normal (1+1, 2+2, 3+3), pero una torre solo pierde un nivel por turno
+function capturarLineas(S, j) {
+  let cambios = true;
+  while (cambios) {
+    cambios = false;
+    for (let x = 0; x < size; x++) {
+      for (let y = 0; y < size; y++) {
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          for (let n = 1; n <= 3; n++) {
+            if (!dentro(x + (3 * n - 1) * dx, y + (3 * n - 1) * dy)) continue;
+            const c = Array(3 * n).fill().map((_, k) => [x + k * dx, y + k * dy]);
+            const medio = c.slice(n, 2 * n);
+            const extremos = [...c.slice(0, n), ...c.slice(2 * n)];
+            if (extremos.some(([a, b]) => S.g[a][b] !== j)) continue;
+            if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO)) continue;
+
+            let hecho = false;
+            for (const [a, b] of medio) {
+              if (S.golpe.includes(clave(a, b))) continue;
+              if (S.g[a][b] !== 0 && S.h[a][b] >= 2) {
+                S.h[a][b]--;
+                S.golpe.push(clave(a, b));
+              } else {
+                tomar(S, a, b, j);
+              }
+              hecho = true;
+            }
+            if (hecho) {
+              cambios = true;
+              extremos.forEach(([a, b]) => { S.inv[a][b] = 0; }); // la emboscada se descubre
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// Zona libre rodeada por un solo jugador con todo el borde protegido
+function capturarRodeadas(S) {
+  const vistas = new Set();
+  for (let i = 0; i < size; i++) {
+    for (let k = 0; k < size; k++) {
+      if (S.g[i][k] !== 0 || vistas.has(clave(i, k))) continue;
+      const zona = [[i, k]];
+      const borde = [];
+      vistas.add(clave(i, k));
+      for (let q = 0; q < zona.length; q++) {
+        for (const [dx, dy] of DIRS) {
+          const a = zona[q][0] + dx, b = zona[q][1] + dy;
+          if (!dentro(a, b) || S.g[a][b] === MURO) continue;
+          if (S.g[a][b] !== 0) borde.push([a, b]);
+          else if (!vistas.has(clave(a, b))) {
+            vistas.add(clave(a, b));
+            zona.push([a, b]);
+          }
+        }
+      }
+      if (borde.length === 0) continue;
+      const j = S.g[borde[0][0]][borde[0][1]];
+      if (borde.every(([a, b]) => S.g[a][b] === j && protegida(S, a, b))) {
+        zona.forEach(([a, b]) => tomar(S, a, b, j));
+      }
+    }
+  }
+}
+
+// Hasta dónde podría llegar j sin que nadie le responda, contando la catapulta
+function alcance(S, j) {
+  const t = S.g.map((f) => f.slice());
+  const es = (x, y) => t[x]?.[y] === j;
+  let cambios = true;
+  while (cambios) {
+    cambios = false;
+    for (let x = 0; x < size; x++) {
+      for (let y = 0; y < size; y++) {
+        if (t[x][y] !== j && t[x][y] !== MURO &&
+            DIRS.some(([dx, dy]) => es(x + dx, y + dy) || es(x + 2 * dx, y + 2 * dy)) &&
+            (t[x][y] === 0 || !protegida(S, x, y, t))) {
+          t[x][y] = j;
+          cambios = true;
+        }
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          for (let n = 1; n <= 3; n++) {
+            let vale = true;
+            for (let k = 0; k < n && vale; k++) {
+              vale = es(x + k * dx, y + k * dy) && es(x + (2 * n + k) * dx, y + (2 * n + k) * dy) &&
+                t[x + (n + k) * dx][y + (n + k) * dy] !== MURO;
+            }
+            if (!vale) continue;
+            for (let k = n; k < 2 * n; k++) {
+              if (!es(x + k * dx, y + k * dy)) {
+                t[x + k * dx][y + k * dy] = j;
+                cambios = true;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return t;
+}
+
+function asignarSeguras(S) {
+  const a1 = alcance(S, 1), a2 = alcance(S, 2);
+  const nuevas = [];
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (S.g[x][y] !== 0) continue;
+      const l1 = a1[x][y] === 1, l2 = a2[x][y] === 2;
+      if (l1 !== l2) nuevas.push([x, y, l1 ? 1 : 2]);
+    }
+  }
+  nuevas.forEach(([x, y, j]) => tomar(S, x, y, j));
+  return nuevas;
+}
+
+// ---------------- JUGADAS ----------------
+function objetivosTiro(S, x, y) {
+  const j = S.g[x][y];
+  return DIRS.map(([dx, dy]) => [x + 2 * dx, y + 2 * dy]).filter(([a, b]) =>
+    dentro(a, b) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
+    (S.g[a][b] === 0 || !protegida(S, a, b)));
+}
+
+// ¿Puede la diagonal pasar de x,y a la casilla siguiente? No se cuela entre dos
+// casillas cerradas (muros o protegidas del rival), para respetar las zonas seguras.
+function pasoDiagonal(S, x, y, dx, dy, j) {
+  const a = x + dx, b = y + dy;
+  if (!dentro(a, b) || (S.g[a][b] !== 0 && S.g[a][b] !== j)) return false;
+  const cerrada = (p, q) => S.g[p][q] === MURO || (S.g[p][q] === 3 - j && protegida(S, p, q));
+  return !(cerrada(a, y) && cerrada(x, b));
+}
+
+const direccionesDiagonal = (S, x, y, j) =>
+  DIAGS.filter(([dx, dy]) => S.g[x + dx]?.[y + dy] === 0 && pasoDiagonal(S, x, y, dx, dy, j));
+
+// Todas las jugadas legales del jugador del turno, según lo que ve (usar con vistaDe)
+function jugadas(V, permitidas = null) {
+  const j = V.turno;
+  const puede = (tipo, coste) => V.mov >= coste && (!permitidas || permitidas.includes(tipo));
+  const lista = [];
+  let libres = 0;
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      const c = V.g[x][y];
+      if (c === 0) {
+        libres++;
+        if (!toca(V.g, x, y, j)) continue;
+        if (V.mov >= COSTE.expandir) lista.push({ t: "expandir", x, y, c: COSTE.expandir });
+        if (V.invisibles < MAX_INVISIBLES && puede("invisible", COSTE.invisible)) lista.push({ t: "invisible", x, y, c: COSTE.invisible });
+        if (!V.diag[j] && puede("diagonal", COSTE.diagonal)) {
+          for (const [dx, dy] of direccionesDiagonal(V, x, y, j)) {
+            lista.push({ t: "diagonal", x, y, dx, dy, c: COSTE.diagonal });
+          }
+        }
+      } else if (c === 3 - j) {
+        if (V.mov >= COSTE.conquistar && toca(V.g, x, y, j) && !protegida(V, x, y)) {
+          lista.push({ t: "conquistar", x, y, c: COSTE.conquistar });
+        }
+      } else if (c === j) {
+        if (V.h[x][y] === 1 && puede("muralla", COSTE.muralla)) lista.push({ t: "muralla", x, y, c: COSTE.muralla });
+        if (V.h[x][y] === 2 && puede("catapulta", COSTE.catapulta)) lista.push({ t: "catapulta", x, y, c: COSTE.catapulta });
+        if (V.h[x][y] === 3 && !V.disparado && puede("catapulta", COSTE.tiro)) {
+          for (const [a, b] of objetivosTiro(V, x, y)) lista.push({ t: "tiro", x: a, y: b, desde: [x, y], c: COSTE.tiro });
+        }
+      }
+    }
+  }
+  if (!V.azarUsado && libres > 0 && puede("azar", COSTE.azar)) lista.push({ t: "azar", c: COSTE.azar });
+  return lista;
+}
+
+// Hace la jugada (ya comprobada) y devuelve lo que ha pasado
+function hacer(S, a) {
+  const j = S.turno;
+  const r = { descubierta: null, caida: null };
+  S.mov -= a.c;
+
+  if (a.t === "azar") {
+    const libres = [];
+    for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (S.g[x][y] === 0) libres.push([x, y]);
+    S.azarUsado = true;
+    if (libres.length > 0) {
+      r.caida = libres[azar(libres.length)];
+      tomar(S, ...r.caida, j);
+    }
+  } else if (a.t === "muralla" || a.t === "catapulta") {
+    S.h[a.x][a.y]++;
+    S.inv[a.x][a.y] = 0;
+  } else {
+    if (a.t === "tiro") S.disparado = true;
+    if (S.inv[a.x][a.y] && S.g[a.x][a.y] === 3 - j) {
+      S.inv[a.x][a.y] = 0; // parecía libre: movimiento perdido
+      r.descubierta = [a.x, a.y];
+    } else {
+      tomar(S, a.x, a.y, j);
+      if (a.t === "invisible") {
+        S.inv[a.x][a.y] = 1;
+        S.invisibles++;
+      }
+      if (a.t === "diagonal") S.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
+    }
+  }
+
+  resolver(S, j);
+  return r;
+}
+
+function resolver(S, j, seguras = true) {
+  capturarLineas(S, j);
+  capturarRodeadas(S);
+  if (seguras) asignarSeguras(S);
+  for (const k of [1, 2]) {
+    const d = S.diag[k];
+    if (d && S.g[d.x][d.y] !== k) S.diag[k] = null; // le han conquistado la punta
+  }
+  if (!S.g.some((f) => f.includes(0))) {
+    S.fin = true;
+    S.inv = gridVacio();
+  }
+}
+
+// Pasa el turno y hace crecer la diagonal de quien empieza
+function pasarTurno(S) {
+  const j = 3 - S.turno;
+  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], disparado: false, azarUsado: false, invisibles: 0 });
+  const r = { crecida: null, descubierta: null };
+  const d = S.diag[j];
+  if (!d) return r;
+
+  const a = d.x + d.dx, b = d.y + d.dy;
+  if (dentro(a, b) && S.inv[a][b] && S.g[a][b] === 3 - j) {
+    S.inv[a][b] = 0;
+    r.descubierta = [a, b];
+    S.diag[j] = null;
+  } else if (!pasoDiagonal(S, d.x, d.y, d.dx, d.dy, j)) {
+    S.diag[j] = null;
+  } else {
+    if (S.g[a][b] === 0) tomar(S, a, b, j);
+    S.diag[j] = { ...d, x: a, y: b };
+    r.crecida = [a, b];
+    resolver(S, j);
+  }
+  return r;
+}
+
+// ---------------- MÁQUINA ----------------
+// Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
+const PESOS = { diagonal: 0.7, catapulta: 4, muralla: 0.5, azar: 1.2, invisible: 1.2 };
+
+function valorarM(S, j) {
+  let nota = 0, dif = 0, libres = 0;
+  const dist = { 1: Array(100).fill(99), 2: Array(100).fill(99) };
+  const cola = { 1: [], 2: [] };
+  const torres = { 1: 0, 2: 0 };
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      const c = S.g[x][y];
+      if (c === 0) libres++;
+      if (c !== 1 && c !== 2) continue;
+      dif += c === j ? 1 : -1;
+      dist[c][clave(x, y)] = 0;
+      cola[c].push([x, y]);
+      if (S.h[x][y] === 3) torres[c] = 1;
+      if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.muralla;
+      if (!S.inv[x][y] && toca(S.g, x, y, 3 - c) && !protegida(S, x, y)) nota += c === j ? -0.45 : 0.25;
+    }
+  }
+  if (libres === 0) return dif * 10 + Math.sign(dif) * 1000;
+  for (const k of [1, 2]) {
+    for (let i = 0; i < cola[k].length; i++) {
+      const [x, y] = cola[k][i];
+      for (const [dx, dy] of DIRS) {
+        const a = x + dx, b = y + dy;
+        if (S.g[a]?.[b] !== 0 || dist[k][clave(a, b)] < 99) continue;
+        dist[k][clave(a, b)] = dist[k][clave(x, y)] + 1;
+        cola[k].push([a, b]);
+      }
+    }
+    const signo = k === j ? 1 : -1;
+    nota += signo * torres[k] * PESOS.catapulta * Math.min(1, libres / 30);
+    const d = S.diag[k];
+    if (d) {
+      let { x, y } = d;
+      while (pasoDiagonal(S, x, y, d.dx, d.dy, k)) {
+        x += d.dx;
+        y += d.dy;
+        nota += signo * PESOS.diagonal;
+      }
+    }
+  }
+  for (let i = 0; i < 100; i++) {
+    if (S.g[Math.floor(i / size)][i % size] !== 0) continue;
+    nota += 0.6 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0);
+  }
+  return nota + dif;
+}
+
+// Plan para el turno entero. No hace trampas: solo mira lo que ve su jugador.
+function pensarM(S, ancho = 3, permitidas = null) {
+  const j = S.turno;
+  const pasos = new Map([[S.mov * 2, new Map([["", { V: vistaDe(S, j), plan: [], nota: 0 }]])]]);
+  const inicio = [...pasos.get(S.mov * 2).values()][0];
+  inicio.nota = valorarM(inicio.V, j);
+  let mejor = null;
+
+  for (let m = S.mov * 2; m > 0; m--) {
+    if (!pasos.has(m)) continue;
+    const nodos = [...pasos.get(m).values()].sort((a, b) => b.nota - a.nota).slice(0, ancho);
+    for (const nodo of nodos) {
+      if (nodo.plan.length > 0 && (!mejor || nodo.nota > mejor.nota)) mejor = nodo;
+      if (nodo.V.fin) continue;
+      for (const a of jugadas(nodo.V, permitidas)) {
+        const V = copiar(nodo.V);
+        if (a.t === "azar") {
+          V.mov -= a.c; // no sabe dónde caerá: lo valora como casilla y media
+          V.azarUsado = true;
+        } else {
+          V.mov -= a.c;
+          if (a.t === "muralla" || a.t === "catapulta") V.h[a.x][a.y]++;
+          else {
+            tomar(V, a.x, a.y, j);
+            if (a.t === "invisible") {
+              V.inv[a.x][a.y] = 1;
+              V.invisibles++;
+            }
+            if (a.t === "tiro") V.disparado = true;
+            if (a.t === "diagonal") V.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
+          }
+          resolver(V, j, false);
+        }
+        const extra = (nodo.extra || 0) + (a.t === "azar" ? PESOS.azar : 0) + (a.t === "invisible" ? PESOS.invisible : 0);
+        const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorarM(V, j) + extra + Math.random() * 0.1 };
+        const id = V.g.join() + V.h.join() + V.inv.join() + JSON.stringify(V.diag);
+        const destino = V.mov * 2;
+        if (destino === 0) {
+          if (!mejor || nuevo.nota > mejor.nota) mejor = nuevo;
+        } else {
+          if (!pasos.has(destino)) pasos.set(destino, new Map());
+          if (!pasos.get(destino).has(id)) pasos.get(destino).set(id, nuevo);
+        }
+      }
+    }
+  }
+  return mejor ? mejor.plan : [];
+}

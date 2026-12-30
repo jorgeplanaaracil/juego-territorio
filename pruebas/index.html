@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f4f5fa">
+<title>Prueba de mecánicas</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../style.css?v=8">
+<style>
+#tablero { padding-top: 14px; }
+.celda { position: relative; }
+.celda svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.celda.fantasma { background-color: #c9daf9; --relieve: #a9c0ea; }
+.celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
+.celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
+.celda.ruleta { background-color: var(--destello); --relieve: var(--destello-relieve); }
+#mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.opciones button { flex: 1 1 0; line-height: 1.2; }
+.opciones button small { display: block; color: var(--texto-suave); font-size: 13px; }
+.opciones button[aria-pressed="true"] small { color: white; }
+.opciones { width: 95vmin; margin-left: auto; margin-right: auto; }
+.opciones button:disabled { color: var(--texto-suave); background-color: var(--neutra); }
+details { width: 95vmin; margin: 12px auto; text-align: left; font-size: 15px; line-height: 1.5; }
+summary { min-height: 44px; display: flex; align-items: center; font-weight: bold; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="cabecera">
+  <div id="datosTurno"><span id="turnoTexto"></span><span></span><span id="movimientosTexto"></span></div>
+  <div id="barra"><span id="azulTexto" role="img"></span><span id="neutrasTexto" role="img"></span><span id="rojoTexto" role="img"></span></div>
+</div>
+<p id="ganadorTexto" aria-live="polite"></p>
+<div id="tablero"></div>
+<div id="mensaje" aria-live="polite"></div>
+<div class="opciones" role="group" aria-label="Mecánicas">
+  <button id="bInvisible"></button><button id="bBallesta"></button><button id="bDado"></button><button id="bPasar">Pasar<small>turno</small></button>
+</div>
+<div class="opciones" role="group" aria-label="Partida nueva">
+  <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con muros</button>
+</div>
+<details><summary>Cómo se usa cada mecánica</summary>
+<ul>
+<li><b>Muralla:</b> pulsa una casilla tuya. No se puede conquistar; una captura en línea le quita un nivel.</li>
+<li><b>Catapulta:</b> pulsa una muralla tuya. Púlsala otra vez para apuntar: dispara a dos casillas en línea recta y salta muros. No rompe casillas protegidas. Un disparo por turno.</li>
+<li><b>Invisible:</b> elige el botón y una casilla libre junto a las tuyas. El rival la ve libre. Se descubre si choca con ella, si haces una captura con ella o si la conviertes en muralla. Máximo dos por turno.</li>
+<li><b>Ballesta:</b> elige el botón, una casilla libre junto a las tuyas y la dirección. Avanza una casilla en diagonal al empezar cada turno tuyo, hasta que choque o te la conquisten. Una activa por jugador.</li>
+<li><b>Dado:</b> ocupa una casilla libre al azar. Una vez por turno.</li>
+</ul></details>
+<script src="mecanicas.js?v=1"></script>
+<script src="prueba.js?v=1"></script>
+</body>
+</html>
