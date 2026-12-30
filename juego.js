@@ -1,0 +1,829 @@
+// ==================== EL JUEGO: SALA, PARTIDA Y ANIMACIONES ====================
+// Usa reglas.js, castillos.js y maquina.js. online.js envía y recibe las partidas.
+const $ = (id) => document.getElementById(id);
+const espera = (ms) => new Promise((f) => setTimeout(f, ms));
+const num = (n) => String(n).replace(".", ",");
+const plural = (n) => `${n} ${n === 1 ? "casilla" : "casillas"}`;
+const decir = (t) => { $("mensaje").innerText = t; };
+const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// online.js la cambia por la hora del servidor cuando carga Firebase
+window.ahora = window.ahora || Date.now;
+
+let modo = null;         // null, "online" o "maquina"
+let fase = "sala";       // "sala" o "juego"
+let yo = 1;              // 1 = Jugador A (Azul), 2 = Jugador B (Rojo)
+let S = null;            // partida (ver nuevaPartida en reglas.js)
+let nivel = "normal";    // dificultad de la máquina
+let jugadores = {};      // online: { A: { id, online }, B: ... }
+
+let herramienta = null;  // null, "torreon", "grua", "zapadores", "caballo" o "niebla"
+let apuntando = null;    // { x, y, tipo, destinos }
+let ocupado = false;     // hay una animación o juega la máquina
+let partida = 0;         // cambia en cada partida: corta lo que quede de la anterior
+let pintado = null;
+let pintadoVelo = null;
+let finalAvisado = false;
+
+// Tiempo por turno. Contra la máquina se descuenta "restante", y así se puede parar.
+// Online manda turnStart, con la hora del servidor, igual para los dos.
+const segundosTurno = () => (S.mecanicas ? 15 : 10);
+let restante = 0;
+let relojEnMarcha = false; // contra la máquina, el primer turno no cuenta hasta que tocas algo
+let turnStart = 0;
+const MARGEN_RIVAL_MS = 3000; // si quien juega se ha desconectado, el rival pasa su turno
+
+const esMiMomento = () => modo !== null && fase === "juego" && S.turno === yo && !S.fin && !ocupado && cola.length === 0;
+
+// ---------------- PINTAR ----------------
+const celdas = [];
+for (let i = 0; i < size * size; i++) {
+  const c = document.createElement("div");
+  c.className = "celda";
+  c.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    pulsar(Math.floor(i / size), i % size);
+  });
+  $("tablero").appendChild(c);
+  celdas.push(c);
+}
+$("tablero").addEventListener("animationend", (e) => e.target.classList.remove("impacto"));
+
+const capa = document.createElement("div");
+capa.id = "castillos";
+capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="obra"></g><g id="nieblaMia"></g><g id="nieblaRival"></g><g id="soplo"></g>`);
+$("tablero").appendChild(capa);
+
+function pintar(opciones = {}) {
+  if (!S) return;
+  const V = vistaDe(S, yo); // nunca enseña lo que esconde el rival
+  const cambiadas = [];
+  let robo = false;
+  const cuenta = [0, 0, 0, 0];
+
+  celdas.forEach((el, i) => {
+    const x = Math.floor(i / size), y = i % size, c = V.g[x][y];
+    cuenta[c]++;
+    const impacto = el.classList.contains("impacto");
+    el.className = "celda" + (impacto ? " impacto" : "") +
+      (apuntando && apuntando.x === x && apuntando.y === y ? " elegida" : "") +
+      (apuntando?.destinos.some((d) => d[0] === x && d[1] === y) ? " objetivo" : "");
+
+    // Al irse la niebla aparecen casillas que ya estaban: eso no es una captura
+    if (pintado && c !== 0 && c !== MURO && pintado[i] !== c && !pintadoVelo[i]) {
+      cambiadas.push(el);
+      if (pintado[i] !== 0) robo = true;
+    }
+  });
+  if (robo || cambiadas.length > 1) {
+    cambiadas.forEach((c) => c.classList.remove("impacto"));
+    void $("tablero").offsetWidth;
+    cambiadas.forEach((c) => c.classList.add("impacto"));
+  }
+  pintado = V.g.flat();
+  pintadoVelo = V.velo.flat();
+  $("escena").innerHTML = dibujarCastillos(V, { bases: true, ...opciones });
+  const cubiertas = casillasConNiebla(V, yo);
+  pintarNiebla("nieblaMia", cubiertas.mia, false);
+  pintarNiebla("nieblaRival", cubiertas.rival, true);
+
+  [["azulTexto", "Azul", 1], ["neutrasTexto", "Libres", 0], ["rojoTexto", "Rojo", 2]].forEach(([id, n, k]) => {
+    $(id).innerText = cuenta[k];
+    $(id).style.flexGrow = cuenta[k];
+    $(id).classList.toggle("vacio", cuenta[k] === 0);
+    $(id).setAttribute("aria-label", `${n}: ${cuenta[k]}`);
+  });
+  const jugando = fase === "juego";
+  $("turnoTexto").innerText = S.fin ? "Fin" : S.turno === yo ? "Tu turno" : modo === "maquina" ? "Turno de la máquina" : "Turno del rival";
+  $("movimientosTexto").innerText = S.fin ? "" : `${num(S.mov)} mov.`;
+  pintarReloj();
+  if (jugando && S.fin && !finalAvisado) {
+    finalAvisado = true;
+    const esta = partida;
+    setTimeout(() => { if (esta === partida) mostrarFinal(cuenta[1], cuenta[2]); }, 900); // deja ver la última jugada
+  }
+  document.body.className = jugando && !S.fin ? "turno-" + S.turno : "";
+
+  pintarSala();
+  if (!S.mecanicas) return;
+  const mio = esMiMomento();
+  const alturas = V.g.flatMap((f, x) => f.map((c, y) => (c === yo ? V.h[x][y] : 0)));
+  const puedeGrua = alturas.includes(2) || (alturas.includes(3) && !S.puenteHecho);
+  boton("bTorreon", COSTE.torreon, mio && alturas.includes(1), herramienta === "torreon");
+  boton("bConstructor", COSTE.grua, mio && puedeGrua, herramienta === "grua");
+  boton("bZapadores", COSTE.zapadores, mio && !S.diag[yo], herramienta === "zapadores");
+  boton("bNiebla", COSTE.niebla, mio && !S.niebla[yo], herramienta === "niebla");
+  boton("bCaballo", COSTE.caballo, mio && !S.caballos[yo] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
+  boton("bColono", COSTE.colono, mio && !S.colonoUsado, false);
+  if (mio && caminosColono(V, yo).length === 0) $("bColono").disabled = true; // no puede llegar a ningún sitio
+  $("bPasar").disabled = !mio;
+}
+
+function boton(id, coste, activo, elegido) {
+  $(id).querySelector("small").innerText = num(coste);
+  $(id).disabled = !activo || S.mov < coste;
+  $(id).setAttribute("aria-pressed", elegido);
+}
+
+// ---------------- TU TURNO ----------------
+function pulsar(x, y) {
+  if (!esMiMomento() || tiempoRestante() <= 0) return;
+  relojEnMarcha = true;
+  const V = vistaDe(S, yo);
+  const lista = jugadas(V).filter((a) => a.x === x && a.y === y);
+  const de = (t) => lista.find((a) => a.t === t);
+
+  if (apuntando) {
+    const { tipo, destinos } = apuntando;
+    const desde = [apuntando.x, apuntando.y];
+    const ok = destinos.some((d) => d[0] === x && d[1] === y);
+    apuntando = null;
+    if (!ok) {
+      decir("Cancelado.");
+      return pintar();
+    }
+    if (tipo === "puente") return mover({ t: "puente", x, y, desde, c: COSTE.puente });
+    herramienta = null;
+    return mover({ t: "zapadores", x: desde[0], y: desde[1], dx: x - desde[0], dy: y - desde[1], c: COSTE.zapadores });
+  }
+
+  if (herramienta === "torreon") {
+    if (!de("torreon")) return decir("Elige una casilla tuya sin torreón.");
+    herramienta = null;
+    return mover(de("torreon"));
+  }
+  if (herramienta === "grua" && !(V.g[x][y] === yo && V.h[x][y] === 3)) {
+    if (!de("grua")) return decir("El constructor va sobre un torreón tuyo.");
+    herramienta = null;
+    return mover(de("grua"));
+  }
+  if (herramienta === "caballo") {
+    if (!de("caballo")) return decir("Elige una casilla tuya normal: ni torreón, ni esquina, ni el caldero.");
+    herramienta = null;
+    return mover(de("caballo"));
+  }
+  if (herramienta === "niebla") {
+    if (!de("niebla")) return decir("Tiene que ser una casilla libre junto a tu castillo.");
+    herramienta = null;
+    return mover(de("niebla"));
+  }
+  if (herramienta === "zapadores") {
+    const destinos = lista.filter((a) => a.t === "zapadores").map((a) => [x + a.dx, y + a.dy]);
+    if (destinos.length === 0) return decir("Desde ahí no pueden avanzar en diagonal. Prueba otra casilla libre junto a tu castillo.");
+    apuntando = { x, y, tipo: "zapadores", destinos };
+    decir("Elige hacia dónde cavan.");
+    return pintar();
+  }
+
+  const c = V.g[x][y], h = V.h[x][y];
+  if (herramienta === "grua" && c === yo && h === 3) {
+    if (S.puenteHecho) return decir("Solo un puente por turno.");
+    if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
+    const destinos = finalesPuente(V, x, y);
+    if (destinos.length === 0) return decir("Desde aquí no hay dónde apoyar un puente.");
+    herramienta = null;
+    apuntando = { x, y, tipo: "puente", destinos };
+    decir("Elige dónde acaba el puente.");
+    return pintar();
+  }
+  const a = de("expandir") || de("conquistar");
+  if (a) return mover(a);
+  if (c === MURO) return decir(S.mecanicas ? "Es agua: solo se cruza con un puente." : "Es agua: no se puede ocupar.");
+  if (c === 3 - yo && toca(V.g, x, y, yo)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
+  decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
+}
+
+// Lo que se dice tras una jugada tuya
+const HECHO = {
+  expandir: "", conquistar: "Has abierto brecha.", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
+  zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
+  grua: "Constructor listo. Usa otra vez su botón para tender un puente.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
+  caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
+};
+
+async function mover(a) {
+  const r = await ejecutar(a);
+  if (r.anulada) return;
+  decir(r.descubierta ? "¡Había castillo rival en la niebla! Pierdes el movimiento, pero ya ves esa casilla."
+    : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : HECHO[a.t]);
+  if (!S.fin && S.turno === yo && S.mov < 1) terminarTurno();
+}
+
+// ---------------- ANIMACIONES ----------------
+// El colono camina casilla a casilla y al llegar construye la aldea
+async function viajeColono(j, camino, llega) {
+  const esta = partida;
+  const puntos = camino.map(([x, y]) => centro(x, y));
+  const tramos = puntos.length - 1;
+  const animar = async (ms, dibujo) => {
+    const inicio = performance.now();
+    let k = 0;
+    while (k < 1 && esta === partida) {
+      k = Math.min(1, (performance.now() - inicio) / ms);
+      $("obra").innerHTML = dibujo(k);
+      await espera(16);
+    }
+  };
+
+  let izquierda = false;
+  await animar(Math.min(260 * tramos, 1700), (k) => {
+    const n = Math.min(tramos - 1, Math.floor(k * tramos)), f = k * tramos - n;
+    const [x1, y1] = puntos[n], [x2, y2] = puntos[n + 1];
+    if (x1 !== x2) izquierda = x2 < x1;
+    return `<g transform="translate(${x1 + (x2 - x1) * f} ${y1 + (y2 - y1) * f})">${
+      colono(j, Math.sin(k * tramos * Math.PI * 2), izquierda)}</g>`;
+  });
+  if (llega) {
+    const [x, y] = puntos[tramos];
+    await animar(850, (k) => `<g transform="translate(${x + 7} ${y + 2}) scale(0.85)">${aldea(j, k)}</g>
+      <g transform="translate(${x - 12} ${y + 3}) scale(0.8)">${colono(j, 0, false, -25 + 40 * Math.sin(k * Math.PI * 8))}</g>`);
+  }
+  $("obra").innerHTML = "";
+}
+
+// Solo se redibuja si cambia, para que las nubes no salten. Al apagarse, se desvanece
+function pintarNiebla(id, casillas, opaca) {
+  const grupo = $(id), nuevas = JSON.stringify(casillas);
+  if ((grupo.dataset.casillas ?? "[]") === nuevas) return;
+  if (casillas.length === 0 && !sinMovimiento) {
+    const resto = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    resto.setAttribute("class", "desvanece");
+    resto.innerHTML = grupo.innerHTML;
+    $("soplo").appendChild(resto);
+    setTimeout(() => resto.remove(), 1300);
+  }
+  grupo.dataset.casillas = nuevas;
+  grupo.innerHTML = dibujarNubes(casillas, opaca);
+}
+
+// Se levanta la niebla de una casilla descubierta
+function levantarNiebla([x, y]) {
+  if (sinMovimiento) return;
+  const [cx, cy] = centro(x, y);
+  const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  g.setAttribute("transform", `translate(${cx} ${cy})`);
+  g.innerHTML = [[-24, -16], [24, -16], [0, -28], [-22, 12], [22, 12]].map(([a, b]) =>
+    `<g class="disipada" style="--x: ${a}px; --y: ${b}px">${NUBE}</g>`).join("");
+  $("soplo").appendChild(g);
+  setTimeout(() => g.remove(), 1000);
+}
+
+// Los zapadores avanzan picando hasta x,y y dejan detrás la doble línea
+const MS_AVANCE = 1300;
+async function avanzarZapadores(j, d, x, y) {
+  const esta = partida;
+  const [x1, y1] = centro(d.x, d.y), [x2, y2] = centro(x, y);
+  pintar({ ocultarZapador: j });
+  const inicio = performance.now();
+  let k = 0;
+  while (k < 1 && esta === partida) {
+    k = Math.min(1, (performance.now() - inicio) / MS_AVANCE);
+    const cx = x1 + (x2 - x1) * k, cy = y1 + (y2 - y1) * k;
+    const pico = -14 + 26 * Math.sin(k * Math.PI * 8); // cuatro golpes
+    $("obra").innerHTML = camino(x1, y1, cx, cy) +
+      `<g transform="translate(${cx - 20} ${cy - 20})">${zapador(j, d.dx, d.dy, pico)}</g>`;
+    await espera(16);
+  }
+  $("obra").innerHTML = "";
+}
+
+// El caballo aparece, tiembla, se abre la trampilla y saltan los soldados
+async function abrirCaballo(j) {
+  const esta = partida;
+  const { x, y } = S.caballos[j];
+  const [cx, cy] = centro(x, y);
+  // Qué casillas va a recuperar, sin tocar la partida todavía
+  const destinos = soltarCaballo(copiar(S), j).casillas.map(([a, b]) => centro(a, b));
+  if (destinos.length === 0) destinos.push([cx, cy]);
+  pintar({ ocultarCaballo: j });
+  const MS = 2700;
+  const inicio = performance.now();
+  let t = 0;
+  while (t < MS && esta === partida) {
+    t = Math.min(MS, performance.now() - inicio);
+    const sube = Math.min(1, t / 400);
+    const escala = sube < 1 ? sube * (2.2 - 0.9 * sube) : 1.3;
+    const tiembla = t > 500 && t < 1300 ? 6 * Math.sin(t / 28) : 0;
+    const salto = Math.max(0, Math.min(1, (t - 1650) / 650));
+    const tropa = salto === 0 ? "" : destinos.map(([a, b]) =>
+      `<g transform="translate(${cx + (a - cx) * salto} ${cy + (b - cy) * salto - 22 * Math.sin(salto * Math.PI)}) scale(${0.35 + 0.5 * salto})">${soldado(j)}</g>`).join("");
+    $("obra").innerHTML = `<g transform="translate(${cx} ${cy}) scale(${escala}) rotate(${tiembla})">${caballoTroya(j, t > 1300)}</g>${tropa}`;
+    await espera(16);
+  }
+  $("obra").innerHTML = "";
+}
+
+// Cuánto duran, para que online no le quiten tiempo a quien juega
+const msViaje = (camino) => Math.min(260 * (camino.length - 1), 1700);
+const msJugada = (a, r) => (r.camino ? msViaje(r.camino) + 850 : a.t === "puente" && !r.descubierta && !r.fallida ? 650 : 0);
+const msCambio = (r) => (r.caballo ? 3200 : 0) + (r.crecida || r.descubierta ? MS_AVANCE : 0);
+
+// Anima una jugada ya hecha en S. Devuelve false si mientras tanto se corta la partida
+async function animarJugada(quien, a, r) {
+  const esta = partida;
+  if (!sinMovimiento && msJugada(a, r) > 0) {
+    const antes = ocupado;
+    ocupado = true;
+    if (r.camino) {
+      await viajeColono(quien, r.camino, !r.descubierta);
+    } else {
+      pintar({ puenteNuevo: S.puentes[S.puentes.length - 1] }); // el levadizo baja
+      await espera(650);
+    }
+    if (esta !== partida) return false;
+    ocupado = antes;
+  }
+  pintar();
+  if (r.descubierta) levantarNiebla(r.descubierta);
+  return true;
+}
+
+// Anima el paso de S a "nueva": sale el caballo, avanzan los zapadores
+async function animarCambio(nueva, r) {
+  const esta = partida;
+  const j = nueva.turno;
+  const antes = ocupado;
+  ocupado = true;
+  if (r.caballo && !sinMovimiento) {
+    await abrirCaballo(j);
+    if (esta !== partida) return false;
+    S = copiar(S);
+    soltarCaballo(S, j);
+    pintar();
+    await espera(500);
+    if (esta !== partida) return false;
+  }
+  const llega = r.crecida || r.descubierta;
+  if (llega && S.diag[j] && !sinMovimiento) {
+    await avanzarZapadores(j, S.diag[j], ...llega);
+    if (esta !== partida) return false;
+  }
+  S = nueva;
+  ocupado = antes;
+  return true;
+}
+
+// ---------------- JUGAR ----------------
+async function ejecutar(a) {
+  const quien = S.turno;
+  const r = hacer(S, a);
+  turnStart += msJugada(a, r);
+  enviar({ t: "jugada", quien, a, r });
+  const sigue = await animarJugada(quien, a, r);
+  return sigue ? r : { ...r, anulada: true };
+}
+
+// Pasa el turno de quien esté jugando. Online también lo hace el rival si se ha ido
+async function terminarTurno(aviso = "") {
+  herramienta = apuntando = null;
+  const nueva = copiar(S);
+  const r = pasarTurno(nueva);
+  turnStart = window.ahora() + msCambio(r);
+  enviar({ t: "turno", r }, nueva);
+  if (!await animarCambio(nueva, r)) return;
+  empiezaTurno(r, aviso);
+  if (modo === "maquina" && S.turno !== yo && !S.fin) await turnoMaquina();
+}
+
+function empiezaTurno(r, aviso = "") {
+  restante = segundosTurno() * 1000;
+  if (modo === "maquina") ocupado = S.turno !== yo && !S.fin;
+  pintar();
+  if (r.descubierta) levantarNiebla(r.descubierta);
+  if (S.fin) return;
+  const casillas = r.caballo ? plural(r.caballo.casillas.length + 1) : "";
+  if (S.turno === yo) {
+    decir(r.caballo ? `¡Salen tus soldados del caballo! Ganas ${casillas}.`
+      : r.apagada ? "Tu niebla se ha disipado."
+      : r.descubierta ? "Tus zapadores han chocado con castillo rival en la niebla."
+      : r.crecida ? "Tus zapadores avanzan." : aviso);
+  } else {
+    decir(r.caballo ? `¡Era un caballo de Troya! Pierdes ${casillas}.`
+      : r.apagada ? "La niebla del rival se ha disipado."
+      : r.descubierta ? "Los zapadores del rival han chocado con tu castillo en la niebla." : aviso);
+  }
+}
+
+// Lo que se cuenta de una jugada del rival, sin revelar lo que no se ve
+function contarJugada(a, r) {
+  const quien = modo === "maquina" ? "La máquina" : "El rival";
+  const [x, y] = r.camino ? r.camino[r.camino.length - 1] : [a.x, a.y];
+  if (r.descubierta) return `${quien} ha chocado con tu castillo en la niebla y ha descubierto esa casilla.`;
+  if (r.fallida) return `${quien} ataca, pero tu castillo aguanta.`;
+  if (a.t === "niebla") return `${quien} levanta una niebla. No verás lo que haga dentro.`;
+  if (vistaDe(S, yo).velo[x][y]) return `${quien} ha hecho algo dentro de la niebla…`;
+  return {
+    expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, zapadores: `${quien} envía zapadores.`,
+    torreon: `${quien} levanta un torreón.`, grua: `${quien} prepara un constructor.`, puente: `¡${quien} tiende un puente!`,
+    colono: `${quien} funda una aldea.`, caballo: `${quien} ha hecho algo a escondidas…`
+  }[a.t];
+}
+
+// ---------------- CONTRA LA MÁQUINA ----------------
+async function turnoMaquina() {
+  const esta = partida;
+  const sigue = async (ms) => {
+    await espera(ms);
+    while (document.hidden && esta === partida) await espera(300);
+    return esta === partida;
+  };
+  let plan = [];
+  while (!S.fin && S.mov >= 1) {
+    if (!await sigue(700)) return;
+    if (plan.length === 0) plan = pensar(S, nivel);
+    const a = plan.shift();
+    if (!a) break;
+    // Lo que descubre o rellena una jugada puede cambiar el resto del plan
+    const vale = jugadas(vistaDe(S, 3 - yo)).some((b) => b.t === a.t && b.x === a.x && b.y === a.y &&
+      b.dx === a.dx && b.dy === a.dy && String(b.desde) === String(a.desde));
+    if (!vale) {
+      plan = [];
+      continue;
+    }
+    const r = await ejecutar(a);
+    if (r.anulada) return;
+    decir(contarJugada(a, r));
+    if (r.descubierta || r.fallida) plan = [];
+  }
+  if (S.fin) {
+    ocupado = false;
+    return pintar();
+  }
+  if (await sigue(500)) terminarTurno();
+}
+
+// ---------------- ONLINE ----------------
+let n = -1;            // número del último cambio aplicado
+let ultimaSala = null; // lo último que ha llegado del servidor
+const cola = [];       // cambios del rival por aplicar
+let aplicando = false;
+
+const paquete = (estado, faseNueva, evento, inicio) =>
+  ({ estado: JSON.stringify(estado), fase: faseNueva, evento: JSON.stringify(evento), turnStart: inicio });
+
+// Envía el cambio que acabo de hacer. Si no se acepta, vuelve a lo que hay en el servidor
+function enviar(evento, estado = S) {
+  if (modo !== "online") return;
+  const base = n;
+  const esta = partida;
+  n++;
+  window.online.publicar(paquete(estado, "juego", evento, turnStart), base).catch((error) => {
+    console.error(error);
+    return false;
+  }).then((guardado) => {
+    if (!guardado && esta === partida && modo === "online" && ultimaSala) cargar(ultimaSala);
+  });
+}
+
+// Pone una sala tal como está, sin animar nada
+function cargar(sala) {
+  partida++;
+  cola.length = 0;
+  ocupado = false;
+  n = sala.n;
+  const nueva = JSON.parse(sala.estado);
+  const otroTablero = !S || JSON.stringify(nueva.g.map((f) => f.map((c) => c === MURO))) !== JSON.stringify(S.g.map((f) => f.map((c) => c === MURO)));
+  S = nueva;
+  fase = sala.fase;
+  turnStart = sala.turnStart;
+  prepararPantalla(otroTablero);
+}
+
+async function aplicar(sala) {
+  const evento = JSON.parse(sala.evento);
+  const nueva = JSON.parse(sala.estado);
+  // Si se ha saltado algo, va con retraso o es una partida nueva, se pone directamente
+  if (sala.n !== n + 1 || cola.length > 2 || fase !== "juego" || !["jugada", "turno"].includes(evento.t)) {
+    const empieza = evento.t === "inicio" && sala.n === n + 1;
+    cargar(sala);
+    if (empieza) saludar();
+    return;
+  }
+  n = sala.n;
+  turnStart = sala.turnStart;
+  if (evento.t === "turno") {
+    if (await animarCambio(nueva, evento.r)) empiezaTurno(evento.r);
+    return;
+  }
+  S = nueva;
+  if (await animarJugada(evento.quien, evento.a, evento.r) && evento.quien !== yo && !S.fin) decir(contarJugada(evento.a, evento.r));
+}
+
+async function vaciarCola() {
+  if (aplicando) return;
+  aplicando = true;
+  try {
+    while (cola.length > 0) {
+      while (ocupado) await espera(40); // termina antes mi animación
+      if (cola.length === 0) break;
+      const sala = cola[0];
+      const esta = partida;
+      if (sala.n > n) await aplicar(sala);
+      if (esta === partida) cola.shift(); // al cargar ya se ha vaciado
+    }
+  } finally {
+    aplicando = false;
+    if (S) pintar();
+  }
+}
+
+window.juego = {
+  // Contenido inicial de una sala
+  salaNueva: () => ({ n: 1, ...paquete(nuevaPartida("clasico", false), "sala", { t: "sala" }, window.ahora()) }),
+
+  entrar(letra) {
+    modo = "online";
+    yo = letra === "A" ? 1 : 2;
+    n = -1;
+    S = ultimaSala = null;
+    cola.length = 0;
+    dibujarBotones();
+  },
+
+  recibir(sala) {
+    if (modo !== "online" || !sala.estado) return;
+    ultimaSala = sala;
+    jugadores = sala.jugadores || {};
+    if (n === -1) return cargar(sala);
+    if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
+      cola.push(sala);
+      vaciarCola();
+    } else {
+      pintarSala(); // solo ha cambiado quién está conectado
+    }
+  },
+
+  perderAsiento() {
+    salir();
+    $("statusTexto").innerText = "Otra persona ha ocupado tu sitio en la sala";
+  },
+
+  salir
+};
+
+// Deja la página como antes de entrar en una partida
+function salir() {
+  if (modo === "maquina") {
+    $("roomTexto").innerText = "Sala: -";
+    $("playerTexto").innerText = "Jugador: -";
+  }
+  partida++;
+  modo = null;
+  fase = "sala";
+  yo = 1;
+  jugadores = {};
+  cola.length = 0;
+  ocupado = false;
+  S = nuevaPartida("clasico", false);
+  dibujarBotones();
+  prepararPantalla(true);
+}
+
+// ---------------- EMPEZAR ----------------
+// Deja la pantalla lista para lo que haya en S y en fase
+function prepararPantalla(otroTablero) {
+  herramienta = apuntando = pintado = null;
+  if (!S.fin) {
+    finalAvisado = false;
+    if ($("final").open) $("final").close();
+  }
+  restante = segundosTurno() * 1000;
+  relojEnMarcha = false;
+  $("obra").innerHTML = "";
+  if (otroTablero) $("agua").innerHTML = dibujarAgua(S.g);
+  celdas.forEach((c) => c.classList.remove("impacto"));
+  decir("");
+  pintar();
+}
+
+function saludar() {
+  const color = yo === 1 ? "azul" : "rojo";
+  decir(`Eres ${color}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
+}
+
+// Partida o sala nueva. Online solo la prepara el Jugador A y les llega a los dos
+function poner(estado, faseNueva) {
+  if (modo === "online") {
+    const evento = { t: faseNueva === "juego" ? "inicio" : "sala" };
+    window.online.publicar(paquete(estado, faseNueva, evento, window.ahora()), null).catch(console.error);
+    return;
+  }
+  partida++;
+  ocupado = false;
+  S = estado;
+  fase = faseNueva;
+  prepararPantalla(true);
+  if (fase === "juego") saludar();
+}
+
+const puedoPreparar = () => modo !== null && yo === 1;
+const elegirPartida = (modelo, mecanicas) => {
+  if (puedoPreparar() && fase === "sala") poner(nuevaPartida(modelo, mecanicas), "sala");
+};
+
+// ---------------- SALA ----------------
+function pintarSala() {
+  if (!S) return;
+  const enSala = fase === "sala";
+  const rival = jugadores[yo === 1 ? "B" : "A"];
+  const hayRival = modo === "maquina" || Boolean(rival?.id && rival.online);
+  const conAgua = S.modelo === "muros";
+
+  $("sala").hidden = !enSala;
+  $("cabecera").hidden = enSala;
+  $("opciones").hidden = !(enSala && puedoPreparar());
+  $("niveles").hidden = modo !== "maquina";
+  $("otraAgua").hidden = !conAgua;
+  const marcar = (id, si) => $(id).setAttribute("aria-pressed", si);
+  marcar("modeloClasico", !conAgua);
+  marcar("modeloAgua", conAgua);
+  marcar("sinMecanicas", !S.mecanicas);
+  marcar("conMecanicas", S.mecanicas);
+  document.querySelectorAll("#niveles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
+
+  $("btnIniciar").disabled = !hayRival;
+  $("btnIniciar").innerText = hayRival ? "Iniciar partida" : "Esperando a otro jugador…";
+  $("mecanicas").hidden = enSala || !S.mecanicas;
+  $("btnSala").hidden = enSala || !puedoPreparar();
+  $("guia").hidden = modo === null || !S.mecanicas;
+  $("guiaNota").innerText = enSala || S.fin ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
+  $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
+
+  let texto = "";
+  if (modo === "online") {
+    const otro = yo === 1 ? "B" : "A";
+    if (!rival?.id) texto = `⏳ Esperando a Jugador ${otro}…`;
+    else if (!rival.online) texto = "⚠️ El rival se ha desconectado";
+    else if (enSala && yo === 1) texto = "✓ Los dos estáis en la sala";
+    else if (enSala) texto = `⏳ El Jugador A prepara la partida: tablero ${conAgua ? "con agua" : "clásico"}, ${S.mecanicas ? "con" : "sin"} mecánicas`;
+  }
+  if (modo !== null) $("statusTexto").innerText = texto;
+}
+
+// ---------------- RELOJ ----------------
+const tiempoRestante = () => (modo === "online" ? turnStart + segundosTurno() * 1000 - window.ahora() : restante);
+
+function pintarReloj() {
+  const seVe = fase === "juego" && !S.fin && (modo === "online" || S.turno === yo);
+  const seg = Math.min(segundosTurno(), Math.max(0, Math.ceil(tiempoRestante() / 1000)));
+  const enPausa = modo === "maquina" && $("guia").open && relojEnMarcha;
+  $("tiempoTexto").innerText = !seVe ? "" : enPausa ? "⏸" : `${seg} s`;
+  $("tiempoTexto").classList.toggle("prisa", seVe && S.turno === yo && seg <= 5);
+}
+
+let ultimoTic = performance.now();
+setInterval(() => {
+  const ahora = performance.now();
+  const paso = Math.min(ahora - ultimoTic, 1000);
+  ultimoTic = ahora;
+  if (!S || modo === null || fase !== "juego" || S.fin) return;
+
+  if (modo === "maquina") {
+    // Se para con la guía abierta, durante las animaciones o si sales de la página
+    if (relojEnMarcha && esMiMomento() && !document.hidden && !$("guia").open) restante = Math.max(0, restante - paso);
+    if (restante === 0 && esMiMomento()) {
+      terminarTurno("Se acabó el tiempo.");
+    }
+  } else if (!ocupado && cola.length === 0 && tiempoRestante() <= (S.turno === yo ? 0 : -MARGEN_RIVAL_MS)) {
+    terminarTurno(S.turno === yo ? "Se acabó el tiempo." : "");
+  }
+  pintarReloj();
+}, 200);
+
+// ---------------- FINAL ----------------
+// Castillo del ganador con su bandera; en empate, los dos juntos
+function castilloFinal(ganador) {
+  const fila = ganador ? [ganador, ganador, ganador] : [1, 1, 2, 2];
+  const V = {
+    g: [fila, fila], h: [fila.map((_, y) => (ganador && y === 1 ? 2 : 1)), fila.map(() => 1)],
+    niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, puentes: [], rastro: []
+  };
+  const bandera = (x, y, c) => `<g class="izada">${linea(`M${x} ${y}V${y - 36}`, TRAZO[c], 3)}
+    <g class="bandera" style="transform-origin: ${x}px ${y - 28}px">${linea(`M${x} ${y - 36}L${x + 25} ${y - 28}L${x} ${y - 20}Z`, TRAZO[c], 2, "#ffd866")}</g></g>`;
+  return svgCastillos(2, fila.length, dibujarCastillos(V) +
+    (ganador ? bandera(60, 22, ganador) : bandera(40, 32, 1) + bandera(120, 32, 2)));
+}
+
+// Levanta el castillo pieza a pieza, dando la vuelta a la muralla, y al final
+// iza la bandera. Devuelve cuánto tarda en milisegundos.
+function construirCastillo() {
+  const dibujo = $("finalDibujo").querySelector("svg");
+  if (sinMovimiento) return 0;
+  const piezas = [...dibujo.children];
+  const primera = piezas.findIndex((p) => p.tagName === "use"); // antes solo hay suelo
+  const muralla = piezas.slice(primera).filter((p) => p.tagName !== "g");
+  const torres = piezas.slice(primera).filter((p) => p.tagName === "g" && !p.classList.contains("izada"));
+  const banderas = piezas.filter((p) => p.classList.contains("izada"));
+
+  const marco = dibujo.getBoundingClientRect();
+  const angulo = (p) => {
+    const r = p.getBoundingClientRect();
+    return Math.atan2(r.top + r.height / 2 - marco.top - marco.height / 2, r.left + r.width / 2 - marco.left - marco.width / 2);
+  };
+  const orden = muralla.map((p) => [angulo(p), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+
+  // Se envuelve cada pieza para no pisar su propia posición
+  const animar = (p, clase, ms) => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", clase);
+    g.style.animationDelay = `${ms}ms`;
+    p.replaceWith(g);
+    g.appendChild(p);
+  };
+  let ms = 350;
+  orden.forEach((p) => { animar(p, "cae", ms); ms += 75; });
+  ms += 120;
+  torres.forEach((p) => { animar(p, "cae", ms); ms += 260; });
+  banderas.forEach((p) => animar(p, "sube", ms));
+  return ms + 500;
+}
+
+function mostrarFinal(azul, rojo) {
+  const ganador = azul > rojo ? 1 : rojo > azul ? 2 : 0;
+  const dif = Math.abs(azul - rojo);
+  const gano = ganador === yo;
+  const rival = modo === "maquina" ? "la máquina" : "el rival";
+  $("final").className = ["empate", "azul", "rojo"][ganador];
+  $("finalDibujo").innerHTML = castilloFinal(ganador);
+  const titulo = !ganador ? "¡Empate!" : gano ? "¡Has ganado!" : `Gana ${rival}`;
+  $("finalTitulo").innerText = titulo;
+  $("finalTexto").innerText = !ganador ? "Los dos castillos han acabado igual de grandes."
+    : gano ? `Tu castillo tiene ${plural(dif)} más.` : `Su castillo tiene ${plural(dif)} más que el tuyo.`;
+  // Online, la siguiente partida la empieza el Jugador A
+  $("otraVez").hidden = yo !== 1;
+  $("finalEspera").hidden = yo === 1;
+  $("finalAzul").innerText = azul;
+  $("finalRojo").innerText = rojo;
+  $("finalAzul").style.flexGrow = azul;
+  $("finalRojo").style.flexGrow = rojo;
+  decir(`${titulo} ${Math.max(azul, rojo)} a ${Math.min(azul, rojo)}.`);
+  $("confeti").innerHTML = "";
+  $("final").showModal();
+  const tarda = construirCastillo();
+  const esta = partida;
+  setTimeout(() => {
+    if (esta === partida) lanzarConfeti(gano);
+  }, tarda);
+}
+
+function lanzarConfeti(hay) {
+  $("confeti").innerHTML = !hay ? "" : Array(26).fill().map((_, i) =>
+    `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
+}
+
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas), "juego"); });
+$("verTablero").addEventListener("click", () => $("final").close());
+
+// ---------------- BOTONES ----------------
+function elegir(h, texto) {
+  if (!esMiMomento()) return;
+  relojEnMarcha = true;
+  herramienta = herramienta === h ? null : h;
+  apuntando = null;
+  decir(herramienta ? texto : "");
+  pintar();
+}
+
+$("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casilla tuya quieres reforzar."));
+$("bConstructor").addEventListener("click", () => elegir("grua", "Elige un torreón para poner el constructor, o un constructor para tender un puente."));
+$("bCaballo").addEventListener("click", () => elegir("caballo", "Elige una casilla tuya que quieras usar de cebo."));
+$("bNiebla").addEventListener("click", () => elegir("niebla", "Elige dónde poner el caldero: una casilla libre junto a tu castillo."));
+$("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));
+$("bColono").addEventListener("click", () => {
+  if (!esMiMomento()) return;
+  relojEnMarcha = true;
+  herramienta = apuntando = null;
+  mover({ t: "colono", c: COSTE.colono });
+});
+$("bPasar").addEventListener("click", () => {
+  if (!esMiMomento()) return;
+  relojEnMarcha = true;
+  terminarTurno();
+});
+
+$("btnMaquina").addEventListener("click", () => {
+  if (modo === "maquina") return;
+  window.online?.salir().catch(console.error); // si estaba en una sala, deja su sitio libre
+  salir();
+  modo = "maquina";
+  $("roomTexto").innerText = "Contra la máquina";
+  $("playerTexto").innerText = "Juegas con Azul";
+  pintar();
+});
+document.querySelectorAll("#niveles button").forEach((b) => b.addEventListener("click", () => {
+  nivel = b.dataset.nivel;
+  pintarSala();
+}));
+$("modeloClasico").addEventListener("click", () => elegirPartida("clasico", S.mecanicas));
+$("modeloAgua").addEventListener("click", () => { if (S.modelo !== "muros") elegirPartida("muros", S.mecanicas); });
+$("otraAgua").addEventListener("click", () => elegirPartida("muros", S.mecanicas));
+// Cambiar las reglas no cambia el tablero que ya se ve
+[["sinMecanicas", false], ["conMecanicas", true]].forEach(([id, si]) => $(id).addEventListener("click", () => {
+  if (puedoPreparar() && fase === "sala" && S.mecanicas !== si) poner({ ...copiar(S), mecanicas: si }, "sala");
+}));
+$("btnIniciar").addEventListener("click", () => {
+  if (puedoPreparar() && fase === "sala") poner(copiar(S), "juego");
+});
+$("btnSala").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas), "sala"); });
+
+S = nuevaPartida("clasico", false);

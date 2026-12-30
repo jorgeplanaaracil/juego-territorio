@@ -1,6 +1,5 @@
 // ==================== CÓMO PIENSA LA MÁQUINA ====================
-// Prueba jugadas sobre copias del tablero con las mismas reglas que script.js.
-// Cada nivel busca más o menos:
+// Prueba jugadas sobre copias de la partida. No hace trampas: solo mira lo que ve su jugador.
 //   ancho:     cuántos planes distintos mantiene en cada paso del turno
 //   respuesta: cuántos planes comprueba contra la mejor respuesta del rival
 //   despiste:  probabilidad de hacer una jugada cualquiera
@@ -11,154 +10,141 @@ const NIVELES = {
 };
 const TIEMPO_PENSAR_MS = 500;
 
-// Ejecuta fn usando t como tablero y después deja el tablero real como estaba
-function conTablero(t, fn) {
-  const real = grid;
-  grid = t;
-  try {
-    return fn();
-  } finally {
-    grid = real;
-  }
-}
+// Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
+const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2 };
 
-function jugadasPosibles(t, jugador, movs) {
-  return conTablero(t, () => {
-    const lista = [];
-    for (let x = 0; x < size; x++) {
-      for (let y = 0; y < size; y++) {
-        if (movs >= 1 && esExpandible(x, y, jugador)) lista.push({ x, y, coste: 1 });
-        else if (movs >= 2 && puedeConquistar(x, y, jugador)) lista.push({ x, y, coste: 2 });
-      }
-    }
-    return lista;
-  });
-}
-
-function simular(t, jugada, jugador) {
-  const copia = t.map((fila) => fila.slice());
-  copia[jugada.x][jugada.y] = jugador;
-  conTablero(copia, () => {
-    capturarCeldas(jugador);
-    capturarZonasEncerradas();
-  });
-  return copia;
-}
-
-const DIRECCIONES = [[0, 1], [0, -1], [1, 0], [-1, 0]];
-
-// Nota de un tablero para un jugador, justo antes de que le toque al rival
-function valorar(t, jugador) {
-  const rival = 3 - jugador;
-  let nota = 0;
-  let neutras = 0;
-  let diferencia = 0;
-  const distancia = [null, [], []];
-  const colas = [null, [], []];
-
+function valorar(S, j) {
+  let nota = 0, dif = 0, libres = 0;
+  const dist = { 1: Array(100).fill(99), 2: Array(100).fill(99) };
+  const cola = { 1: [], 2: [] };
+  const torres = { 1: 0, 2: 0 };
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
-      const c = t[x][y];
-      if (c === 0) neutras++;
+      const c = S.g[x][y];
+      if (c === 0) libres++;
       if (c !== 1 && c !== 2) continue;
-
-      diferencia += c === jugador ? 1 : -1;
-      distancia[c][x * size + y] = 0;
-      colas[c].push([x, y]);
-
-      // Casillas que el otro puede conquistar ya
-      const otro = 3 - c;
-      if (DIRECCIONES.some(([dx, dy]) => t[x + dx]?.[y + dy] === otro) && !esProtegida(x, y, c, t)) {
-        nota += c === jugador ? -0.45 : 0.25;
+      dif += c === j ? 1 : -1;
+      dist[c][clave(x, y)] = 0;
+      cola[c].push([x, y]);
+      if (S.h[x][y] === 3) torres[c] = 1;
+      if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.torreon;
+      if (toca(S.g, x, y, 3 - c) && !protegida(S, x, y)) nota += c === j ? -0.45 : 0.25;
+    }
+  }
+  if (libres === 0) return dif * 10 + Math.sign(dif) * 1000;
+  for (const k of [1, 2]) {
+    for (let i = 0; i < cola[k].length; i++) {
+      const [x, y] = cola[k][i];
+      for (const [dx, dy] of DIRS) {
+        const a = x + dx, b = y + dy;
+        if (S.g[a]?.[b] !== 0 || dist[k][clave(a, b)] < 99) continue;
+        dist[k][clave(a, b)] = dist[k][clave(x, y)] + 1;
+        cola[k].push([a, b]);
+      }
+    }
+    const signo = k === j ? 1 : -1;
+    nota += signo * torres[k] * PESOS.grua * Math.min(1, libres / 30);
+    const cebo = S.caballos[k];
+    if (cebo && S.g[cebo.x][cebo.y] === k) {
+      nota += signo * PESOS.caballo * (toca(S.g, cebo.x, cebo.y, 3 - k) && !protegida(S, cebo.x, cebo.y) ? 1 : 0.15);
+    }
+    const d = S.diag[k];
+    if (d) {
+      let { x, y } = d;
+      while (pasoDiagonal(S, x, y, d.dx, d.dy, k)) {
+        x += d.dx;
+        y += d.dy;
+        nota += signo * PESOS.zapadores;
       }
     }
   }
-
-  if (neutras === 0) return diferencia * 10 + Math.sign(diferencia) * 1000;
-
-  // Neutras a las que cada uno llega antes
-  for (const j of [1, 2]) {
-    const cola = colas[j];
-    for (let i = 0; i < cola.length; i++) {
-      const [x, y] = cola[i];
-      const d = distancia[j][x * size + y];
-      for (const [dx, dy] of DIRECCIONES) {
-        const a = x + dx;
-        const b = y + dy;
-        if (t[a]?.[b] !== 0 || distancia[j][a * size + b] !== undefined) continue;
-        distancia[j][a * size + b] = d + 1;
-        cola.push([a, b]);
-      }
-    }
+  for (let i = 0; i < 100; i++) {
+    if (S.g[Math.floor(i / size)][i % size] !== 0) continue;
+    nota += 0.6 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0);
   }
-  for (let i = 0; i < size * size; i++) {
-    if (t[Math.floor(i / size)][i % size] !== 0) continue;
-    const mia = distancia[jugador][i] ?? 99;
-    const suya = distancia[rival][i] ?? 99;
-    if (mia < suya) nota += 0.6;
-    if (suya < mia) nota -= 0.6;
-  }
-
-  return nota + diferencia;
+  return nota + dif;
 }
 
-// Mejores planes para un turno completo, de mejor a peor
-function buscarPlanes(t, jugador, movs, ancho) {
-  const pasos = Array(movs + 1).fill().map(() => new Map());
-  const finales = [];
-  pasos[movs].set("", { t, plan: [], nota: 0 });
+// Resultado de una jugada según lo que ve quien la hace
+function imaginar(V, a, j) {
+  const N = copiar(V);
+  N.mov -= a.c;
+  if (a.t === "colono") {
+    N.colonoUsado = true; // no sabe dónde acabará
+    return N;
+  }
+  if (a.t === "caballo") N.caballos[j] = { x: a.x, y: a.y };
+  else if (a.t === "torreon" || a.t === "grua") N.h[a.x][a.y]++;
+  else {
+    tomar(N, a.x, a.y, j);
+    if (a.t === "niebla") N.niebla[j] = { x: a.x, y: a.y, quedan: TURNOS_NIEBLA, vistas: [] };
+    if (a.t === "puente") N.puenteHecho = true;
+    if (a.t === "zapadores") N.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
+  }
+  resolver(N, j, false);
+  return N;
+}
 
-  for (let m = movs; m > 0; m--) {
-    const mejores = [...pasos[m].values()].sort((a, b) => b.nota - a.nota).slice(0, ancho);
-    for (const nodo of mejores) {
-      const jugadas = jugadasPosibles(nodo.t, jugador, m);
-      if (jugadas.length === 0) finales.push(nodo);
+// Planes para lo que queda de turno, de mejor a peor: { V, plan, nota }
+function buscarPlanes(S, ancho, limite = Infinity) {
+  const j = S.turno;
+  const inicio = { V: vistaDe(S, j), plan: [], extra: 0, nota: 0 };
+  const pasos = new Map([[S.mov * 2, new Map([["", inicio]])]]);
+  const planes = [];
 
-      for (const jugada of jugadas) {
-        const nuevo = simular(nodo.t, jugada, jugador);
-        const clave = nuevo.join();
-        const destino = pasos[m - jugada.coste];
-        if (destino.has(clave)) continue;
-        destino.set(clave, {
-          t: nuevo,
-          plan: [...nodo.plan, jugada],
-          nota: valorar(nuevo, jugador) + Math.random() * 0.1
-        });
+  for (let m = S.mov * 2; m > 0; m--) {
+    if (!pasos.has(m)) continue;
+    const nodos = [...pasos.get(m).values()].sort((a, b) => b.nota - a.nota).slice(0, ancho);
+    for (const nodo of nodos) {
+      if (nodo.plan.length > 0) planes.push(nodo);
+      if (nodo.V.fin || (nodo.plan.length > 0 && performance.now() > limite)) continue;
+      for (const a of jugadas(nodo.V)) {
+        // El caballo solo le interesa donde el rival puede picar
+        if (a.t === "caballo" && !(toca(nodo.V.g, a.x, a.y, 3 - j) && !protegida(nodo.V, a.x, a.y))) continue;
+        const V = imaginar(nodo.V, a, j);
+        const extra = nodo.extra + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "niebla" ? PESOS.niebla : 0);
+        const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorar(V, j) + extra + Math.random() * 0.1 };
+        const resto = V.mov * 2;
+        if (resto === 0) {
+          planes.push(nuevo);
+          continue;
+        }
+        const id = V.g.join() + V.h.join() + JSON.stringify([V.diag, V.caballos, V.niebla]);
+        if (!pasos.has(resto)) pasos.set(resto, new Map());
+        if (!pasos.get(resto).has(id)) pasos.get(resto).set(id, nuevo);
       }
     }
   }
-
-  return [...finales, ...pasos[0].values()].sort((a, b) => b.nota - a.nota);
+  return planes.sort((a, b) => b.nota - a.nota);
 }
 
-// Lista de jugadas para el turno entero
-function pensarTurno(t, jugador, movs, nivel) {
+// Próximas jugadas. Los niveles con despistes piensan jugada a jugada
+function pensar(S, nivel) {
   const { ancho, respuesta, despiste } = NIVELES[nivel];
+  const j = S.turno;
 
-  if (despiste > 0) {
-    const plan = [];
-    let actual = t;
-    while (movs > 0) {
-      const jugadas = jugadasPosibles(actual, jugador, movs);
-      if (jugadas.length === 0) break;
-      const jugada = Math.random() < despiste
-        ? jugadas[azar(jugadas.length)]
-        : buscarPlanes(actual, jugador, movs, ancho)[0].plan[0];
-      plan.push(jugada);
-      movs -= jugada.coste;
-      actual = simular(actual, jugada, jugador);
-    }
-    return plan;
+  if (Math.random() < despiste) {
+    const lista = jugadas(vistaDe(S, j));
+    if (lista.length === 0) return [];
+    // Con mecánicas elige antes el tipo: si no, casi todo serían torreones
+    const tipos = [...new Set(lista.map((a) => a.t))];
+    const tipo = tipos[azar(tipos.length)];
+    const opciones = S.mecanicas ? lista.filter((a) => a.t === tipo) : lista;
+    return [opciones[azar(opciones.length)]];
   }
 
   const limite = performance.now() + TIEMPO_PENSAR_MS;
-  const planes = buscarPlanes(t, jugador, movs, ancho);
+  const planes = buscarPlanes(S, ancho, limite);
+  if (planes.length === 0) return [];
+  if (respuesta === 0) return planes[0].plan.slice(0, 1);
+
   let mejor = planes[0];
   let mejorNota = -Infinity;
-
   for (const candidato of planes.slice(0, respuesta)) {
-    const replica = buscarPlanes(candidato.t, 3 - jugador, 5, 1)[0];
-    const nota = valorar(replica.t, jugador) + candidato.nota * 0.3;
+    const C = copiar(candidato.V);
+    Object.assign(C, { turno: 3 - j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false });
+    const replica = C.fin ? null : buscarPlanes(C, 1)[0];
+    const nota = valorar(replica ? replica.V : C, j) + candidato.nota * 0.3;
     if (nota > mejorNota) {
       mejorNota = nota;
       mejor = candidato;
@@ -167,128 +153,3 @@ function pensarTurno(t, jugador, movs, nivel) {
   }
   return mejor.plan;
 }
-
-// ==================== PARTIDA CONTRA LA MÁQUINA ====================
-// Todo ocurre en este dispositivo: no usa sala ni Firebase.
-// La persona es siempre el Jugador A (Azul) y la máquina, el B (Rojo).
-const PAUSA_JUGADA_MS = 650;
-
-let nivel = "normal";
-let partidaMaquina = 0;      // cambia en cada partida: anula jugadas pendientes
-let maquinaJugando = false;
-let ocultaDesde = null;
-
-const botonesNivel = [...document.querySelectorAll("#niveles button")];
-
-function prepararMaquina(empezar, tableroNuevo) {
-  partidaMaquina++;
-  maquinaJugando = false;
-  window.renderGame({
-    modelo,
-    grid: tableroNuevo,
-    turno: 1,
-    movimientos: 5,
-    turnStart: window.ahora(),
-    gameStarted: empezar,
-    jugadores: { A: { id: "persona", online: true }, B: { id: "maquina", online: true } }
-  });
-}
-
-function elegirTablero(modeloNuevo) {
-  modelo = modeloNuevo;
-  prepararMaquina(false, crearGridInicial(modelo));
-}
-
-function pintarNivel() {
-  botonesNivel.forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
-}
-
-function entrarContraMaquina() {
-  if (contraMaquina) return;
-  window.salirDeSala?.().catch(console.error); // si estaba en una sala, deja su sitio libre
-
-  contraMaquina = true;
-  window.playerId = "A";
-  document.getElementById("roomTexto").innerText = "Contra la máquina";
-  document.getElementById("playerTexto").innerText = "Juegas con Azul";
-  pintarNivel();
-  elegirTablero("clasico");
-}
-
-// La llama la página al entrar en una sala
-window.salirDeMaquina = function() {
-  if (!contraMaquina) return;
-  contraMaquina = false;
-  partidaMaquina++;
-  maquinaJugando = false;
-  window.playerId = null;
-  document.getElementById("roomTexto").innerText = "Sala: -";
-  document.getElementById("playerTexto").innerText = "Jugador: -";
-  document.getElementById("statusTexto").innerText = "";
-  modelo = "clasico";
-  grid = crearGridInicial(modelo);
-  actualizarTableroVisual();
-  ocultarControles();
-};
-
-// La llama script.js cada vez que repinta: si le toca a la máquina, empieza
-function avisarMaquina() {
-  if (!contraMaquina || !gameStarted || turno !== 2 || maquinaJugando) return;
-  turnoMaquina();
-}
-
-const esperar = (ms) => new Promise((fin) => setTimeout(fin, ms));
-
-async function turnoMaquina() {
-  const partida = partidaMaquina;
-  const sigue = () => contraMaquina && partida === partidaMaquina && gameStarted && turno === 2;
-  maquinaJugando = true;
-
-  let plan = [];
-  while (true) {
-    await esperar(PAUSA_JUGADA_MS);
-    while (document.hidden) await esperar(300);
-    if (partida !== partidaMaquina) return; // otra partida: ya tiene su propio turno
-    if (!sigue()) break;
-
-    if (plan.length === 0) plan = pensarTurno(grid, 2, movimientos, nivel);
-    const jugada = plan.shift();
-    if (!jugada) {
-      maquinaJugando = false;
-      cambiarTurno(); // sin jugadas posibles
-      return;
-    }
-    // Al cerrarse una zona, el resto del plan puede dejar de valer: vuelve a pensar
-    if (!jugar(jugada.x, jugada.y)) plan = [];
-    if (!sigue()) break;
-  }
-  maquinaJugando = false;
-}
-
-// Con la pantalla apagada o en otra app, el reloj se para
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    ocultaDesde = window.ahora();
-  } else if (ocultaDesde !== null) {
-    if (contraMaquina && gameStarted) turnStart += window.ahora() - ocultaDesde;
-    ocultaDesde = null;
-  }
-});
-
-// Los botones de tablero son los mismos que en las salas; aquí solo actúan contra la máquina
-function alPulsar(id, accion) {
-  document.getElementById(id).addEventListener("click", () => {
-    if (contraMaquina) accion();
-  });
-}
-
-document.getElementById("btnMaquina").addEventListener("click", entrarContraMaquina);
-alPulsar("btnIniciar", () => prepararMaquina(true, limpiarGrid(grid)));
-alPulsar("btnReiniciar", () => elegirTablero(modelo));
-alPulsar("modeloClasico", () => elegirTablero("clasico"));
-alPulsar("modeloMuros", () => { if (modelo !== "muros") elegirTablero("muros"); });
-alPulsar("otrosMuros", () => elegirTablero("muros"));
-botonesNivel.forEach((b) => b.addEventListener("click", () => {
-  nivel = b.dataset.nivel;
-  pintarNivel();
-}));

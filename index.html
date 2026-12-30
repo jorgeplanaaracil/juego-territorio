@@ -2,9 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-
   <title>Juego de territorio</title>
 
   <link rel="manifest" href="manifest.json">
@@ -12,9 +10,9 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#f4f5fa">
 
-  <link rel="stylesheet" href="style.css?v=8">
+  <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
-
 <body>
 
 <!-- 🔹 SALA: se oculta al empezar la partida -->
@@ -39,304 +37,70 @@
   </div>
 </div>
 
-<p id="ganadorTexto" aria-live="polite"></p>
-<p id="statusTexto"></p>
-<p id="modeloTexto"></p>
-<div id="niveles" class="opciones" role="group" aria-label="Dificultad" hidden>
-  <button data-nivel="facil">Fácil</button>
-  <button data-nivel="normal">Normal</button>
-  <button data-nivel="dificil">Difícil</button>
+<p id="statusTexto" aria-live="polite"></p>
+
+<!-- 🔹 OPCIONES: las elige el Jugador A -->
+<div id="opciones" hidden>
+  <div id="niveles" class="opciones" role="group" aria-label="Dificultad">
+    <span>Máquina</span>
+    <button data-nivel="facil">Fácil</button>
+    <button data-nivel="normal">Normal</button>
+    <button data-nivel="dificil">Difícil</button>
+  </div>
+  <div class="opciones" role="group" aria-label="Tablero">
+    <span>Tablero</span>
+    <button id="modeloClasico">Clásico</button>
+    <button id="modeloAgua">Con agua</button>
+    <button id="otraAgua">Cambiar agua</button>
+  </div>
+  <div class="opciones" role="group" aria-label="Mecánicas de la partida">
+    <span>Mecánicas</span>
+    <button id="sinMecanicas">Sin ellas</button>
+    <button id="conMecanicas">Con mecánicas</button>
+  </div>
+  <button id="btnIniciar">Iniciar partida</button>
 </div>
-<div id="modelos" class="opciones" role="group" aria-label="Modelo de tablero" hidden>
-  <button id="modeloClasico">Clásico</button>
-  <button id="modeloMuros">Muros al azar</button>
-  <button id="otrosMuros" hidden>Cambiar muros</button>
-</div>
-<button id="btnIniciar" style="display: none;">Iniciar Partida</button>
 
 <div id="tablero"></div>
+<div id="mensaje" aria-live="polite"></div>
 
-<button id="btnReiniciar" style="display: none;">Reiniciar Partida</button>
+<div id="mecanicas" hidden role="group" aria-label="Mecánicas">
+  <button id="bTorreon"><span class="dibujo" aria-hidden="true"></span>Torreón<small></small></button>
+  <button id="bConstructor"><span class="dibujo" aria-hidden="true"></span>Constructor<small></small></button>
+  <button id="bZapadores"><span class="dibujo" aria-hidden="true"></span>Zapadores<small></small></button>
+  <button id="bNiebla"><span class="dibujo" aria-hidden="true"></span>Niebla<small></small></button>
+  <button id="bCaballo"><span class="dibujo" aria-hidden="true"></span>Caballo<small></small></button>
+  <button id="bColono"><span class="dibujo" aria-hidden="true"></span>Colono<small></small></button>
+  <button id="bPasar"><span class="dibujo" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 9L22 20L9 31ZM22 9L35 20L22 31Z" fill="#33384a" stroke="#33384a" stroke-width="3" stroke-linejoin="round"/></svg></span>Pasar turno</button>
+</div>
 
-<!-- 🔥 FIREBASE -->
-<script type="module">
-  import {
-    initializeApp
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+<button id="btnSala" hidden>Volver a la sala</button>
 
-  import {
-    getDatabase,
-    ref,
-    onValue,
-    update,
-    onDisconnect,
-    runTransaction,
-    serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+<details id="guia" hidden><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small id="guiaNota"></small></summary>
+  <div id="tarjetas"></div>
+  <button id="cerrarGuia">Cerrar la guía</button>
+</details>
 
-    // 🔑 CONFIG FIREBASE
-    const firebaseConfig = {
-    apiKey: "AIzaSyD7j4yB8fzPQKMUZc-fv0D-btiFTlhr8WI",
-    authDomain: "juego-territorio-d71a5.firebaseapp.com",
-    databaseURL: "https://juego-territorio-d71a5-default-rtdb.europe-west1.firebasedatabase.app",
-    projectId: "juego-territorio-d71a5",
-    storageBucket: "juego-territorio-d71a5.firebasestorage.app",
-    messagingSenderId: "334538740328",
-    appId: "1:334538740328:web:d688ece7b676682bb721dd"
-    };
-
-  const app = initializeApp(firebaseConfig);
-  const db = getDatabase(app);
-
-  // Un asiento desconectado queda libre para otra persona pasado este tiempo
-  const ASIENTO_CADUCA_MS = 60000;
-
-  let roomCode = null;
-  let playerId = null;
-  let conectado = false;
-  let dejarDeEscuchar = null;
-  let salaActual = null; // último estado recibido
-  const modeloActual = () => salaActual?.modelo || "clasico";
-
-  const roomInput = document.getElementById("roomInput");
-  const joinBtn = document.getElementById("joinBtn");
-  const roomTexto = document.getElementById("roomTexto");
-  const playerTexto = document.getElementById("playerTexto");
-
-  // -------------------- RELOJ COMÚN --------------------
-  // Diferencia entre el reloj de este dispositivo y el del servidor
-  let desfase = 0;
-  onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-    desfase = snap.val() || 0;
-  });
-  window.ahora = () => Date.now() + desfase;
-
-  // -------------------- IDENTIDAD --------------------
-  // Cada pestaña tiene su propio id y lo conserva al recargar. Mientras la página
-  // está abierta se quita de sessionStorage: así, una pestaña duplicada no lo copia.
-  function leer(almacen, clave) {
-    try { return window[almacen].getItem(clave); } catch { return null; }
-  }
-  function guardar(almacen, clave, valor) {
-    try {
-      if (valor === null) window[almacen].removeItem(clave);
-      else window[almacen].setItem(clave, valor);
-    } catch { /* almacenamiento no disponible */ }
-  }
-
-  const miId = leer("sessionStorage", "territorio-id") ||
-    Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-
-  guardar("sessionStorage", "territorio-id", null);
-  window.addEventListener("pagehide", () => guardar("sessionStorage", "territorio-id", miId));
-  window.addEventListener("pageshow", () => guardar("sessionStorage", "territorio-id", null));
-
-  // Ids usados en este navegador: permiten recuperar el asiento tras cerrar la app
-  let misIds = [];
-  try { misIds = JSON.parse(leer("localStorage", "territorio-ids")) || []; } catch { /* vacío */ }
-  misIds = [miId, ...misIds.filter((id) => id !== miId)].slice(0, 20);
-  guardar("localStorage", "territorio-ids", JSON.stringify(misIds));
-
-  roomInput.value = leer("sessionStorage", "territorio-sala") || "";
-
-  // -------------------- ASIENTOS --------------------
-  // jugadores: { A: { id, online, visto }, B: { ... } }
-  function asientoLibre(asiento) {
-    if (!asiento || !asiento.id) return true;
-    return !asiento.online && window.ahora() - (asiento.visto || 0) > ASIENTO_CADUCA_MS;
-  }
-
-  function elegirAsiento(jugadores) {
-    const letras = ["A", "B"];
-    return letras.find((l) => jugadores[l]?.id === miId) ||
-      letras.find((l) => jugadores[l] && !jugadores[l].online && misIds.includes(jugadores[l].id)) ||
-      letras.find((l) => asientoLibre(jugadores[l])) ||
-      null;
-  }
-
-  function salaNueva() {
-    return {
-      modelo: "clasico",
-      grid: crearGridInicial("clasico"),
-      turno: 1,
-      movimientos: 5,
-      turnStart: window.ahora(),
-      gameStarted: false,
-      jugadores: {}
-    };
-  }
-
-  function refAsiento() {
-    return ref(db, "rooms/" + roomCode + "/jugadores/" + playerId);
-  }
-
-  function marcarPresencia() {
-    if (!playerId) return;
-    onDisconnect(refAsiento()).update({ online: false, visto: serverTimestamp() });
-    runTransaction(refAsiento(), (asiento) => {
-      if (!asiento) return asiento;
-      if (asiento.id !== miId) return;
-      return { ...asiento, online: true };
-    });
-  }
-
-  onValue(ref(db, ".info/connected"), (snap) => {
-    conectado = snap.val() === true;
-    if (conectado) marcarPresencia();
-  });
-
-  async function salirDeSala() {
-    if (!playerId) return;
-    salaActual = null;
-    dejarDeEscuchar?.();
-    const asiento = refAsiento();
-    playerId = null;
-    window.playerId = null;
-    await onDisconnect(asiento).cancel();
-    await runTransaction(asiento, (a) => {
-      if (!a) return a;
-      if (a.id !== miId) return;
-      return null;
-    });
-  }
-
-  window.salirDeSala = salirDeSala;
-
-  // -------------------- JOIN ROOM --------------------
-  async function joinRoom(code) {
-    window.salirDeMaquina();
-    await salirDeSala();
-
-    const roomRef = ref(db, "rooms/" + code);
-    let asiento = null;
-
-    // Transacción: aunque dos personas entren a la vez, cada asiento es de una sola
-    const resultado = await runTransaction(roomRef, (sala) => {
-      const jugadores = sala?.jugadores || {};
-      const abandonada = !sala || !sala.grid ||
-        (elegirAsiento(jugadores) === "A" && jugadores.A?.id !== miId &&
-          asientoLibre(jugadores.A) && asientoLibre(jugadores.B));
-
-      const nueva = abandonada ? salaNueva() : { ...sala, jugadores: { ...jugadores } };
-      asiento = elegirAsiento(nueva.jugadores);
-      if (!asiento) return;
-
-      nueva.jugadores[asiento] = { id: miId, online: true, visto: window.ahora() };
-      return nueva;
-    }, { applyLocally: false });
-
-    if (!resultado.committed) {
-      roomTexto.innerText = "Sala: -";
-      playerTexto.innerText = "Jugador: -";
-      alert("La sala " + code + " ya tiene dos jugadores. Prueba con otro código.");
-      return;
-    }
-
-    roomCode = code;
-    playerId = asiento;
-    window.playerId = playerId;
-    guardar("sessionStorage", "territorio-sala", code);
-
-    roomTexto.innerText = "Sala: " + code;
-    playerTexto.innerText = "Jugador: " + playerId + (playerId === "A" ? " (Azul)" : " (Rojo)");
-
-    marcarPresencia();
-
-    // 🔥 escuchar cambios en tiempo real
-    dejarDeEscuchar = onValue(roomRef, (snapshot) => {
-      const data = snapshot.val();
-      if (!data) return;
-
-      salaActual = data;
-
-      const mio = data.jugadores?.[playerId];
-      if (mio && mio.id !== miId) {
-        // Estuvimos desconectados demasiado tiempo y otra persona ocupó el asiento
-        dejarDeEscuchar?.();
-        onDisconnect(refAsiento()).cancel();
-        playerId = null;
-        window.playerId = null;
-        playerTexto.innerText = "Jugador: -";
-        window.perderAsiento();
-        return;
-      }
-      // Un corte antiguo puede llegar tarde y marcarnos como desconectados
-      if (mio && !mio.online && conectado) marcarPresencia();
-
-      window.renderGame(data);
-    });
-  }
-
-  // -------------------- ENVIAR ESTADO --------------------
-  // Solo se guarda si la partida sigue en el turno que veía el jugador. Así una
-  // jugada que llega tarde no pisa el turno siguiente.
-  window.sendGameState = async function(state, turnoVisto) {
-    if (!roomCode || !playerId) return false;
-
-    const resultado = await runTransaction(ref(db, "rooms/" + roomCode), (sala) => {
-      if (!sala) return sala;
-      if (!sala.gameStarted || sala.turnStart !== turnoVisto) return;
-      return { ...sala, ...state };
-    });
-    return resultado.committed;
-  };
-
-  // -------------------- INICIAR / REINICIAR --------------------
-  // crearGridInicial y limpiarGrid están en script.js
-  function prepararPartida(gameStarted, grid, modelo) {
-    if (playerId !== "A" || !roomCode) return;
-
-    update(ref(db, "rooms/" + roomCode), {
-      modelo,
-      grid,
-      turno: 1,
-      movimientos: 5,
-      turnStart: window.ahora(),
-      gameStarted
-    });
-  }
-
-  // Vuelve a la sala con un tablero nuevo; con muros, cada vez es distinto
-  function prepararTablero(modelo) {
-    prepararPartida(false, crearGridInicial(modelo), modelo);
-  }
-
-  // -------------------- BOTONES --------------------
-  joinBtn.addEventListener("click", async () => {
-    const code = roomInput.value.trim();
-
-    if (!/^\d{4}$/.test(code)) {
-      alert("Código de 4 dígitos");
-      return;
-    }
-    if (playerId && code === roomCode) return;
-
-    joinBtn.disabled = true;
-    try {
-      await joinRoom(code);
-    } catch (error) {
-      console.error(error);
-      alert("No se ha podido entrar en la sala. Comprueba tu conexión.");
-    } finally {
-      joinBtn.disabled = false;
-    }
-  });
-
-  document.getElementById("btnIniciar").addEventListener("click", () => {
-    if (salaActual) prepararPartida(true, limpiarGrid(salaActual.grid), modeloActual());
-  });
-  document.getElementById("btnReiniciar").addEventListener("click", () => prepararTablero(modeloActual()));
-  document.getElementById("modeloClasico").addEventListener("click", () => prepararTablero("clasico"));
-  document.getElementById("modeloMuros").addEventListener("click", () => {
-    if (modeloActual() !== "muros") prepararTablero("muros");
-  });
-  document.getElementById("otrosMuros").addEventListener("click", () => prepararTablero("muros"));
-
-</script>
+<dialog id="final" aria-labelledby="finalTitulo" aria-describedby="finalTexto">
+  <div id="confeti" aria-hidden="true"></div>
+  <div id="finalDibujo"></div>
+  <h2 id="finalTitulo"></h2>
+  <p id="finalTexto"></p>
+  <div class="marcador"><span id="finalAzul"></span><span id="finalRojo"></span></div>
+  <button id="otraVez" autofocus>Jugar otra vez</button>
+  <p id="finalEspera">El Jugador A puede empezar otra partida.</p>
+  <button id="verTablero">Ver el tablero</button>
+</dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="script.js?v=8"></script>
-<script src="maquina.js?v=8"></script>
+<script src="reglas.js?v=20"></script>
+<script src="castillos.js?v=20"></script>
+<script src="maquina.js?v=20"></script>
+<script src="juego.js?v=20"></script>
+<script src="guia.js?v=20"></script>
+
+<!-- 🔥 SALAS ONLINE -->
+<script type="module" src="online.js?v=20"></script>
 
 </body>
 </html>

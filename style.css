@@ -59,81 +59,33 @@ body.turno-2 {
   background-color: var(--fondo-rojo);
 }
 
-/* 🔹 TABLERO: siempre 10 columnas, sobre una tarjeta blanca */
+/* 🔹 TABLERO: 10 columnas sobre una tarjeta blanca. Las casillas solo recogen los
+   toques; el dibujo está en #castillos, debajo */
 #tablero {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   grid-template-rows: repeat(10, 1fr);
-  gap: 3px;
 
   width: 95vmin;
   height: 95vmin;
   margin: 10px auto 14px;
-  padding: 8px;
+  padding: 11px;
 
   background-color: var(--tarjeta);
   border-radius: 16px;
 }
 
-/* 🔹 CELDAS */
 .celda {
-  background-color: var(--neutra);
-  border-radius: 6px;
-  box-shadow: inset 0 -4px var(--relieve, var(--neutra-relieve));
-  touch-action: manipulation;
-  transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
-}
-
-/* se hunde al pulsar */
-.celda:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 -1px var(--relieve, var(--neutra-relieve));
-}
-
-.jugador1 {
-  --relieve: var(--azul-relieve);
-  background-color: var(--azul);
-}
-
-.jugador2 {
-  --relieve: var(--rojo-relieve);
-  background-color: var(--rojo);
-}
-
-.celda.muro {
-  --relieve: var(--muro-relieve);
-  background-color: var(--muro);
-}
-
-.celda.muro:active {
-  transform: none;
-  box-shadow: inset 0 -4px var(--relieve);
-}
-
-/* 🔹 captura: destello y sacudida */
-.celda.impacto {
   position: relative;
   z-index: 1;
-  animation: impacto 0.4s ease-out;
-}
-
-@keyframes impacto {
-  0%   { transform: none; background-color: var(--destello); box-shadow: inset 0 -4px var(--destello-relieve); }
-  25%  { transform: translateX(-10%) scale(1.15); background-color: var(--destello); box-shadow: inset 0 -4px var(--destello-relieve); }
-  50%  { transform: translateX(10%) scale(1.15); }
-  75%  { transform: translateX(-5%); }
-  100% { transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .celda.impacto { animation: none; }
+  border-radius: 6px;
+  touch-action: manipulation;
 }
 
 /* 🔹 sala y mensajes */
 #sala p,
-#statusTexto,
-#modeloTexto,
-#ganadorTexto {
+#statusTexto {
   margin: 10px 0;
 }
 
@@ -142,14 +94,7 @@ body.turno-2 {
   color: var(--texto-suave);
 }
 
-#ganadorTexto {
-  font-size: 22px;
-  font-weight: bold;
-}
-
-#statusTexto:empty,
-#modeloTexto:empty,
-#ganadorTexto:empty {
+#statusTexto:empty {
   display: none;
 }
 
@@ -282,3 +227,102 @@ input:focus-visible {
 #azulTexto { background-color: var(--azul); color: var(--texto-azul); }
 #neutrasTexto { background-color: var(--tarjeta); color: var(--texto-suave); }
 #rojoTexto { background-color: var(--rojo); color: var(--texto-rojo); }
+
+/* 🔹 castillos, mecánicas, guía y final */
+#castillos { position: absolute; inset: 11px; pointer-events: none; }
+#castillos svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.celda:active { background-color: rgb(51 56 74 / 0.14); }
+.celda.impacto { animation: brillo 0.55s ease-out; }
+@keyframes brillo { 0%, 30% { background-color: rgb(255 216 102 / 0.95); } 100% { background-color: rgb(255 216 102 / 0); } }
+.bajando { animation: bajar 0.6s ease-out; transform-origin: 0 0; }
+@keyframes bajar { from { transform: scaleX(0); } }
+.mini .pico, .icono .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
+.deriva { animation: derivar 2.8s ease-in-out infinite alternate; }
+@keyframes derivar { from { transform: translateX(-3px); } to { transform: translateX(4px); } }
+.desvanece { animation: desvanecer 1.2s ease-out both; }
+@keyframes desvanecer { to { opacity: 0; transform: translateY(-14px); } }
+.llama { animation: arder 0.28s ease-in-out infinite alternate; }
+@keyframes arder { to { transform: scaleY(0.72); } }
+.disipada { animation: disipar 0.95s ease-out both; }
+@keyframes disipar { from { transform: scale(1); opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(1.7); opacity: 0; } }
+.andando { animation: andar 0.35s ease-in-out infinite alternate; }
+@keyframes andar { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes picar { from { transform: rotate(-32deg); } to { transform: rotate(12deg); } }
+.ola { animation: mecer 1.6s ease-in-out infinite alternate; }
+@keyframes mecer { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando, .andando, .deriva, .llama { animation: none !important; } }
+.celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
+.celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
+#mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+#bPasar { grid-column: span 2; }
+#mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 13px 1px 8px; font-size: clamp(11px, 3.5vw, 14px); line-height: 1.2; border-radius: 14px; }
+#mecanicas .dibujo { display: block; width: 36px; height: 36px; }
+#mecanicas .dibujo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#mecanicas small { position: absolute; top: -6px; right: -3px; border: 2px solid var(--tarjeta); min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
+#mecanicas button[aria-pressed="true"] { border-color: var(--azul-relieve); background: var(--fondo-azul); box-shadow: 0 0 0 2px var(--azul-relieve); }
+#mecanicas button[aria-pressed="true"] small { background: var(--tarjeta); }
+#mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
+#mecanicas button:disabled .dibujo { filter: grayscale(1); opacity: 0.5; }
+#mecanicas button[aria-pressed="true"] .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
+#mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+#tiempoTexto { min-width: 48px; }
+#tiempoTexto.prisa { color: #b3261e; }
+#guia { width: 95vmin; margin: 14px auto 24px; text-align: left; }
+#guia summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; font-weight: bold; cursor: pointer; list-style: none;
+  background: var(--tarjeta); border-radius: 14px; box-shadow: inset 0 -4px var(--neutra-relieve); }
+#guia summary::-webkit-details-marker { display: none; }
+#guia summary:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+#guia summary small { margin-left: auto; font-weight: normal; font-size: 13px; color: var(--texto-suave); text-align: right; }
+.mas { flex: none; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(var(--texto-azul) 0 0) center/14px 3px no-repeat,
+  linear-gradient(var(--texto-azul) 0 0) center/3px 14px no-repeat, var(--azul); box-shadow: inset 0 -3px var(--azul-relieve); transition: transform 0.25s; }
+#guia[open] .mas { transform: rotate(45deg); }
+#tarjetas { display: grid; gap: 10px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.tarjeta { background: var(--tarjeta); border-radius: 16px; padding: 14px; }
+.tarjeta header { display: flex; align-items: center; gap: 14px; }
+.tarjeta .icono { flex: none; width: 48px; height: 48px; }
+.tarjeta h3 { margin: 0; font-size: 18px; }
+.tarjeta p { margin: 0; line-height: 1.4; }
+.tarjeta .gesto, .tarjeta .dato { font-size: 14px; color: var(--texto-suave); }
+.coste { margin-left: auto; flex: none; max-width: 92px; padding: 5px 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: bold;
+  background: var(--fondo-azul); color: var(--texto-azul); }
+.mini { margin: 12px 0 8px; padding: 14px 0; border-radius: 12px; background: var(--fondo); }
+.mini svg { display: block; width: 220px; margin: 0 auto; overflow: visible; }
+.icono svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tarjeta .paso { min-height: 24px; text-align: center; font-size: 15px; font-weight: bold; }
+.puntos { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+.puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
+.puntos i.activo { background: var(--azul-relieve); }
+#cerrarGuia { width: 100%; }
+#final { width: min(320px, 86vw); padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--tarjeta); color: var(--texto); text-align: center; overflow: hidden; }
+#final::backdrop { background: rgb(30 34 50 / 0.55); }
+#final[open] { animation: aparecer 0.35s cubic-bezier(0.2, 1.3, 0.5, 1); }
+@keyframes aparecer { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
+#finalDibujo { margin: 0 -20px 16px; padding: 44px 0 22px; margin-top: -24px; background: var(--fondo); }
+.azul #finalDibujo { background: var(--fondo-azul); }
+.rojo #finalDibujo { background: var(--fondo-rojo); }
+#finalDibujo svg { display: block; height: 104px; margin: 0 auto; overflow: visible; }
+.bandera { animation: ondear 0.8s ease-in-out infinite alternate; }
+@keyframes ondear { from { transform: scaleX(1); } to { transform: scaleX(0.78); } }
+#final h2 { margin: 0; font-size: 26px; }
+#final p { margin: 6px 0 16px; color: var(--texto-suave); line-height: 1.4; }
+.marcador { display: flex; height: 34px; line-height: 34px; margin-bottom: 18px; border-radius: 17px; overflow: hidden; font-weight: bold; }
+.marcador span { flex: 1 0 40px; }
+#finalAzul { background: var(--azul); color: var(--texto-azul); }
+#finalRojo { background: var(--rojo); color: var(--texto-rojo); }
+#final button { display: block; width: 100%; min-height: 48px; }
+#otraVez { margin-bottom: 8px; border-color: var(--azul); background: var(--azul); color: var(--texto-azul); font-weight: bold; box-shadow: inset 0 -4px var(--azul-relieve); }
+.cae { animation: caerPieza 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+@keyframes caerPieza { from { opacity: 0; transform: translateY(-34px); } 40% { opacity: 1; } }
+.sube { animation: izar 0.5s ease-out both; }
+@keyframes izar { from { opacity: 0; transform: translateY(34px); } }
+#confeti { position: absolute; inset: 0; pointer-events: none; }
+#confeti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; animation: caer 2s linear 2 both; }
+@keyframes caer { to { transform: translateY(560px) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { #final[open], .bandera, .cae, .sube, #mecanicas .pico { animation: none !important; } #confeti { display: none; } }
+
+/* 🔹 opciones de la sala: una fila con su nombre delante */
+.opciones { width: 95vmin; margin: 6px auto; align-items: center; }
+.opciones > span { flex: none; width: 76px; text-align: left; font-size: 14px; color: var(--texto-suave); }
+.opciones button { flex: 1 1 0; padding: 8px 4px; font-size: 14px; line-height: 1.2; }
+#btnIniciar { margin: 6px 0 2px; }
+#btnSala { margin-bottom: 14px; }
