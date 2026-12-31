@@ -6,15 +6,17 @@ let conectando = false;
 let aviso = "";
 
 // Lo que se elige en la portada; se recuerda para la próxima vez
-let opciones = { agua: true, mecanicas: true };
+// Las cimas, de momento, solo se pueden elegir en la página de prueba
+const HAY_CIMAS = document.querySelector("[data-opcion=cimas]") !== null;
+let opciones = { agua: true, mecanicas: true, cimas: true };
 try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones")) }; } catch { /* sin guardar */ }
 
-function recordarOpciones(agua, mecanicas) {
-  opciones = { agua, mecanicas };
+function recordarOpciones(agua, mecanicas, cimas = opciones.cimas) {
+  opciones = { agua, mecanicas, cimas };
   try { localStorage.setItem("territorio-opciones", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
-const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas);
+const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas, HAY_CIMAS && opciones.cimas);
 
 function avisar(texto) {
   aviso = texto;
@@ -27,11 +29,12 @@ const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 3], [5, 3, 2], [2, 8, 2], [6, 8, 3], [
 
 function dibujarMuestra() {
   const { agua, mecanicas } = opciones;
+  const cimas = HAY_CIMAS && opciones.cimas ? [{ x: 6, y: 6 }] : [];
   const g = MUESTRA.map((f) => [...f].map((c) => (+c === MURO && !agua ? 0 : +c)));
   const h = g.map((f) => f.map(() => 1));
   if (mecanicas) TORRES_MUESTRA.forEach(([x, y, alto]) => { h[x][y] = alto; });
   const V = {
-    g, h, niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, caballos: { 1: null, 2: null }, puentes: [], rastro: [],
+    g, h, cimas, niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, caballos: { 1: null, 2: null }, puentes: [], rastro: [],
     aldeas: mecanicas ? [{ x: 7, y: 0, c: 1 }, { x: 0, y: 7, c: 2 }] : []
   };
   $("muestra").innerHTML = svgCastillos(g.length, g[0].length, `<defs>${DEFINICIONES}</defs>${dibujarCastillos(V)}${dibujarAgua(g)}`);
@@ -50,10 +53,11 @@ function pintarSala() {
   // El Jugador A manda sobre las opciones; el B ve las que hay
   const agua = modo === "online" && yo === 2 ? S.modelo === "muros" : opciones.agua;
   const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
+  const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
-    const si = b.dataset.opcion === "agua" ? agua : mecanicas;
+    const si = { agua, mecanicas, cimas }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);
-    b.querySelector("span").innerText = `${si ? "Con" : "Sin"} ${b.dataset.opcion === "agua" ? "agua" : "mecánicas"}`;
+    b.querySelector("span").innerText = `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
     b.disabled = conectando || (modo === "online" && yo === 2);
   });
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
@@ -63,7 +67,9 @@ function pintarSala() {
   $("btnEntrar").innerText = conectando ? "Entrando…" : "Entrar";
   pintarCodigo();
 
-  $("guia").hidden = modo === null || !(enSala ? mecanicas : S.mecanicas);
+  const conMecanicas = enSala ? mecanicas : S.mecanicas, conCimas = enSala ? cimas : S.cimas?.length > 0;
+  $("guia").hidden = modo === null || !(conMecanicas || conCimas);
+  GUIA.forEach((m) => { m.tarjeta.hidden = m.terreno ? !conCimas : !conMecanicas; });
   $("guiaNota").innerText = enSala || S.fin ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
   $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
   $("mecanicas").hidden = enSala || !S.mecanicas;
@@ -171,7 +177,7 @@ document.querySelectorAll("[data-opcion]").forEach((b) => b.addEventListener("cl
   if (modo !== null && !puedoPreparar()) return;
   const cual = b.dataset.opcion;
   const nuevas = { ...opciones, [cual]: !opciones[cual] };
-  recordarOpciones(nuevas.agua, nuevas.mecanicas);
+  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas);
   dibujarMuestra();
   if (modo === null) return pintarSala();
   poner(partidaElegida(), "sala");

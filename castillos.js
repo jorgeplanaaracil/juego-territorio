@@ -111,17 +111,19 @@ function casillasConNiebla(V, jugador) {
   const rival = [], mia = [];
   const n = V.niebla[jugador];
   V.g.forEach((fila, x) => fila.forEach((c, y) => {
-    if (V.velo?.[x][y]) rival.push([x, y]);
-    else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y]);
+    // Las nubes suben con la casilla, y un poco más si es la cima
+    const sube = altoDe(V, x, y) + (esCima(V, x, y) ? 6 : 0);
+    if (V.velo?.[x][y]) rival.push([x, y, sube]);
+    else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y, sube]);
   }));
   return { rival, mia };
 }
 
 function dibujarNubes(casillas, opaca) {
   if (casillas.length === 0) return "";
-  const fondo = casillas.map(([x, y]) => rect(y * Z - 0.5, x * Z - 0.5, Z + 1, Z + 1, "#e3e7ef", "none", 0, 5)).join("");
+  const fondo = casillas.map(([x, y, sube = 0]) => rect(y * Z - 0.5, x * Z - 0.5 - sube, Z + 1, Z + 1 + sube, "#e3e7ef", "none", 0, 5)).join("");
   // Posiciones y tamaños variados, pero siempre los mismos en cada casilla
-  const nubes = casillas.map(([x, y]) => [[11, 13], [28, 27]].map(([a, b], i) =>
+  const nubes = casillas.map(([x, y, sube = 0]) => [[11, 13 - sube], [28, 27 - sube / 2]].map(([a, b], i) =>
     `<g transform="translate(${y * Z + a + (x * 7 + y * 5 + i * 3) % 7} ${x * Z + b + (x * 5 + y * 11 + i * 5) % 7}) scale(${1.15 + ((x + y + i) % 3) * 0.2})">${NUBE}</g>`).join("")).join("");
   return `<g opacity="${opaca ? 1 : 0.38}">${fondo}<g class="deriva">${nubes}</g></g>`;
 }
@@ -134,7 +136,33 @@ function soldado(c) {
     linea("M0 -14V-17", OSCURO[c], 3) + circulo(-7, 3, 4.6, OSCURO[c], TRAZO[c], 1.5);
 }
 
-const centro = (x, y) => [y * Z + 20, x * Z + 20];
+// ---------------- CIMAS EN RELIEVE ----------------
+// Cada casilla de la ladera es una columna de altura distinta, y la cima un bloque encima de la más alta
+const ROCA = "#a08f78", ROCA_OSCURA = "#84745f", ROCA_CLARA = "#ddd5c8", BORDE_ROCA = "#4a3f35";
+const COLUMNAS = [[8, 15, 9], [14, 20, 16], [7, 12, 10]];
+const ALTO_BLOQUE = 14;
+
+// Cuánto sube el dibujo de una casilla, en unidades del SVG
+function altoDe(V, x, y) {
+  const m = V?.cimas?.find((c) => Math.abs(c.x - x) <= 1 && Math.abs(c.y - y) <= 1);
+  return m && V.g[x]?.[y] !== MURO ? COLUMNAS[x - m.x + 1][y - m.y + 1] : 0;
+}
+
+function columna(V, x, y, arriba) {
+  const X = y * Z, Y = x * Z, alto = altoDe(V, x, y), delante = x + 1 < V.g.length ? altoDe(V, x + 1, y) : 0;
+  const pared = alto > delante ? rect(X, Y + Z - alto, Z, alto - delante + (delante ? 2 : 0), ROCA) + rect(X, Y + Z - delante - 3, Z, 3, ROCA_OSCURA) : "";
+  const suelo = V.g[x][y] === 0 ? rect(X, Y, Z, Z, "#b3a48f") + rect(X + 1, Y + 1, 38, 34, ROCA_CLARA, "none", 0, 6) : "";
+  return `${pared}<g transform="translate(0 ${-alto})">${suelo}${arriba}</g>`;
+}
+
+// El color del bloque dice de quién es la cima
+function bloqueCima(c) {
+  const [arriba, pared, borde] = c === 1 || c === 2 ? [CLARO[c], OSCURO[c], TRAZO[c]] : ["#efe7da", ROCA, BORDE_ROCA];
+  return rect(-18, -25, 36, 29 + ALTO_BLOQUE, pared, borde, 2.4, 6) + rect(-16.8, -23.8, 33.6, 27, arriba, "none", 0, 5) +
+    linea("M-18 4H18", borde, 1.6);
+}
+
+const centro = (x, y, V = null) => [y * Z + 20, x * Z + 20 - altoDe(V, x, y)];
 
 // Doble línea discontinua entre dos puntos del SVG
 function camino(x1, y1, x2, y2) {
@@ -177,14 +205,28 @@ function dibujarCastillos(V, opciones = {}) {
   const en = (x, y) => (x >= 0 && x < filas && y >= 0 && y < columnas ? V.g[x][y] : -1);
   const deAlguien = (c) => c === 1 || c === 2;
   let suelo = "", muralla = "", piezas = "";
+  const altas = []; // casillas en relieve: se dibujan después, de atrás hacia delante
 
   for (let x = 0; x < filas; x++) {
     for (let y = 0; y < columnas; y++) {
       const c = V.g[x][y], X = y * Z, Y = x * Z;
+      const sube = altoDe(V, x, y);
+      const antes = [suelo, muralla, piezas];
+      if (sube) {
+        suelo = muralla = piezas = "";
+        altas.push([x, y]);
+      }
+      // Lo que se ha dibujado de esta casilla pasa a su columna
+      const levantar = () => {
+        if (!sube) return;
+        altas[altas.length - 1].push(columna(V, x, y, suelo + muralla + piezas));
+        [suelo, muralla, piezas] = antes;
+      };
       if (!deAlguien(c)) {
-        if (c === 0) {
+        if (c === 0 && !sube) {
           suelo += rect(X + 1.5, Y + 1.5, 37, 37, "#d6dae6", "none", 0, 6) + rect(X + 1.5, Y + 1.5, 37, 33, "#eceef4", "none", 0, 6);
         }
+        levantar();
         continue;
       }
 
@@ -221,32 +263,38 @@ function dibujarCastillos(V, opciones = {}) {
           linea(`M${cx} ${cy + 3}V${cy - 17}`, TRAZO[c], 1.8) +
           linea(`M${cx} ${cy - 17}l11 4l-11 4Z`, TRAZO[c], 1.3, "#ffd866");
       }
+      levantar();
     }
   }
 
-  const caminos = V.rastro.map((r) => camino(...centro(r.x, r.y), ...centro(r.a, r.b))).join("");
+  const relieve = altas.map(([x, y]) => rect(y * Z + 4, x * Z + 4, 38, 42, "rgb(51 56 74 / 0.13)", "none", 0, 6)).join("") +
+    altas.map(([x, y]) => rect(y * Z - 1.6, x * Z - altoDe(V, x, y) - 1.6, Z + 3.2, Z + altoDe(V, x, y) + 3.2, BORDE_ROCA, "none", 0, 6)).join("") +
+    altas.map(([x, y, dibujo]) => dibujo + (esCima(V, x, y)
+      ? `<g transform="translate(${centro(x, y, V)})">${bloqueCima(V.g[x][y])}</g>` : "")).join("");
+
+  const caminos = V.rastro.map((r) => camino(...centro(r.x, r.y, V), ...centro(r.a, r.b, V))).join("");
   const puentes = V.puentes.map((p) => {
     if (V.g[(p.x + p.a) / 2][(p.y + p.b) / 2] === p.c) return ""; // ya es castillo: no hace falta
     const dx = Math.sign(p.a - p.x), dy = Math.sign(p.b - p.y);
-    const [cx, cy] = centro(p.x, p.y);
+    const [cx, cy] = centro(p.x, p.y, V);
     return `<g transform="translate(${cx + dy * 11} ${cy + dx * 11}) rotate(${dx ? dx * 90 : dy > 0 ? 0 : 180})">
       <g class="${p === opciones.puenteNuevo ? "bajando" : ""}">${levadizo(p.c)}</g></g>`;
   }).join("");
   const tropas = [1, 2].map((c) => {
     const d = V.diag[c];
     return !d || opciones.ocultarZapador === c ? "" :
-      `<g transform="translate(${d.y * Z} ${d.x * Z})">${zapador(c, d.dx, d.dy)}</g>`;
+      `<g transform="translate(${d.y * Z} ${d.x * Z - altoDe(V, d.x, d.y)})">${zapador(c, d.dx, d.dy)}</g>`;
   }).join("");
 
   // El cebo, si quien mira es su dueño. Medio transparente cuando ya han picado
   const cebos = [1, 2].map((c) => {
     const k = V.caballos?.[c];
     if (!k || opciones.ocultarCaballo === c) return "";
-    const [cx, cy] = centro(k.x, k.y);
+    const [cx, cy] = centro(k.x, k.y, V);
     return `<g transform="translate(${cx} ${cy}) scale(0.72)" opacity="${V.g[k.x][k.y] === c ? 1 : 0.6}">${caballoTroya(c)}</g>`;
   }).join("");
 
-  return suelo + muralla + caminos + puentes + piezas + tropas + cebos;
+  return suelo + muralla + relieve + caminos + puentes + piezas + tropas + cebos;
 }
 
 const svgCastillos = (filas, columnas, contenido) =>

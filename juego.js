@@ -76,7 +76,7 @@ function pintar(opciones = {}) {
       if (pintado[i] !== 0) robo = true;
     }
   });
-  if (robo || cambiadas.length > 1) {
+  if (!opciones.sinMarcar && (robo || cambiadas.length > 1)) {
     cambiadas.forEach((c) => c.classList.remove("impacto"));
     void $("tablero").offsetWidth;
     cambiadas.forEach((c) => c.classList.add("impacto"));
@@ -180,8 +180,11 @@ function pulsar(x, y) {
   if (herramienta === "grua" && c === yo && h === 3) {
     return apuntarPuente(x, y);
   }
-  const a = de("expandir") || de("conquistar");
+  const a = de("expandir") || de("conquistar") || de("cima");
   if (a) return mover(a);
+  if (esCima(V, x, y) && c !== yo) {
+    return decir(puedeSubir(V.g, x, y, yo) ? "Subir a la cima cuesta 3 movimientos: no te llegan." : "Para subir a la cima necesitas una casilla de su ladera.");
+  }
   if (c === MURO) return decir(S.mecanicas ? "Es agua: solo se cruza con un puente." : "Es agua: no se puede ocupar.");
   if (c === 3 - yo && toca(V.g, x, y, yo)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
   decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
@@ -201,7 +204,7 @@ function apuntarPuente(x, y) {
 
 // Lo que se dice tras una jugada tuya
 const HECHO = {
-  expandir: "", conquistar: "Has abierto brecha.", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
+  expandir: "", conquistar: "Has abierto brecha.", cima: "¡La cima es tuya, y con ella toda la ladera!", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
   grua: "Constructor listo.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
   caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
@@ -221,7 +224,7 @@ async function mover(a) {
 // El colono camina casilla a casilla y al llegar construye la aldea
 async function viajeColono(j, camino, llega) {
   const esta = partida;
-  const puntos = camino.map(([x, y]) => centro(x, y));
+  const puntos = camino.map(([x, y]) => centro(x, y, S));
   const tramos = puntos.length - 1;
   const animar = async (ms, dibujo) => {
     const inicio = performance.now();
@@ -267,7 +270,7 @@ function pintarNiebla(id, casillas, opaca) {
 // Se levanta la niebla de una casilla descubierta
 function levantarNiebla([x, y]) {
   if (sinMovimiento) return;
-  const [cx, cy] = centro(x, y);
+  const [cx, cy] = centro(x, y, S);
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
   g.setAttribute("transform", `translate(${cx} ${cy})`);
   g.innerHTML = [[-24, -16], [24, -16], [0, -28], [-22, 12], [22, 12]].map(([a, b]) =>
@@ -280,7 +283,7 @@ function levantarNiebla([x, y]) {
 const MS_AVANCE = 1300;
 async function avanzarZapadores(j, d, x, y) {
   const esta = partida;
-  const [x1, y1] = centro(d.x, d.y), [x2, y2] = centro(x, y);
+  const [x1, y1] = centro(d.x, d.y, S), [x2, y2] = centro(x, y, S);
   pintar({ ocultarZapador: j });
   const inicio = performance.now();
   let k = 0;
@@ -299,9 +302,9 @@ async function avanzarZapadores(j, d, x, y) {
 async function abrirCaballo(j) {
   const esta = partida;
   const { x, y } = S.caballos[j];
-  const [cx, cy] = centro(x, y);
+  const [cx, cy] = centro(x, y, S);
   // Qué casillas va a recuperar, sin tocar la partida todavía
-  const destinos = soltarCaballo(copiar(S), j).casillas.map(([a, b]) => centro(a, b));
+  const destinos = soltarCaballo(copiar(S), j).casillas.map(([a, b]) => centro(a, b, S));
   if (destinos.length === 0) destinos.push([cx, cy]);
   pintar({ ocultarCaballo: j });
   const MS = 2700;
@@ -323,8 +326,39 @@ async function abrirCaballo(j) {
 
 // Cuánto duran, para que online no le quiten tiempo a quien juega
 const msViaje = (camino) => Math.min(260 * (camino.length - 1), 1700);
-const msJugada = (a, r) => (r.camino ? msViaje(r.camino) + 850 : a.t === "puente" && !r.descubierta && !r.fallida ? 650 : 0);
+const msJugada = (a, r) => (r.cima ? 420 + 85 * (r.cima.length - 1) : r.camino ? msViaje(r.camino) + 850 : a.t === "puente" && !r.descubierta && !r.fallida ? 650 : 0);
 const msCambio = (r) => (r.caballo ? 3200 : 0) + (r.crecida || r.descubierta ? MS_AVANCE : 0);
+
+// Primero cambia el bloque de arriba y el color baja por la ladera, casilla a casilla
+async function animarCima(cambios) {
+  const esta = partida;
+  const final = S;
+  const [[x, y], ...resto] = cambios;
+  S = copiar(final);
+  S.fin = false;
+  resto.forEach(([a, b, c, h]) => { S.g[a][b] = c; S.h[a][b] = h; });
+  pintar({ sinMarcar: true });
+  destello([x, y]);
+  await espera(420);
+  // En redondo, empezando por arriba
+  const giro = ([a, b]) => (Math.atan2(b - y, x - a) + 2 * Math.PI) % (2 * Math.PI);
+  for (const [a, b] of resto.sort((p, q) => giro(p) - giro(q))) {
+    if (esta !== partida) return;
+    S.g[a][b] = final.g[a][b];
+    S.h[a][b] = final.h[a][b];
+    pintar({ sinMarcar: true });
+    destello([a, b]);
+    await espera(85);
+  }
+  if (esta === partida) S = final;
+}
+
+function destello([x, y]) {
+  const c = celdas[clave(x, y)];
+  c.classList.remove("impacto");
+  void c.offsetWidth;
+  c.classList.add("impacto");
+}
 
 // Anima una jugada ya hecha en S. Devuelve false si mientras tanto se corta la partida
 async function animarJugada(quien, a, r) {
@@ -332,7 +366,9 @@ async function animarJugada(quien, a, r) {
   if (!sinMovimiento && msJugada(a, r) > 0) {
     const antes = ocupado;
     ocupado = true;
-    if (r.camino) {
+    if (r.cima) {
+      await animarCima(r.cima);
+    } else if (r.camino) {
       await viajeColono(quien, r.camino, !r.descubierta);
     } else {
       pintar({ puenteNuevo: S.puentes[S.puentes.length - 1] }); // el levadizo baja
@@ -421,7 +457,7 @@ function contarJugada(a, r) {
   if (a.t === "niebla") return `${quien} levanta una niebla. No verás lo que haga dentro.`;
   if (vistaDe(S, yo).velo[x][y]) return `${quien} ha hecho algo dentro de la niebla…`;
   return {
-    expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, zapadores: `${quien} envía zapadores.`,
+    expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
     torreon: `${quien} levanta un torreón.`, grua: `${quien} prepara un constructor.`, puente: `¡${quien} tiende un puente!`,
     colono: `${quien} funda una aldea.`, caballo: `${quien} ha hecho algo a escondidas…`
   }[a.t];
@@ -490,7 +526,7 @@ function cargar(sala) {
   ocupado = false;
   n = sala.n;
   const nueva = JSON.parse(sala.estado);
-  const otroTablero = !S || JSON.stringify(nueva.g.map((f) => f.map((c) => c === MURO))) !== JSON.stringify(S.g.map((f) => f.map((c) => c === MURO)));
+  const otroTablero = !S || JSON.stringify(nueva.cimas) !== JSON.stringify(S.cimas) || JSON.stringify(nueva.g.map((f) => f.map((c) => c === MURO))) !== JSON.stringify(S.g.map((f) => f.map((c) => c === MURO)));
   S = nueva;
   fase = sala.fase;
   turnStart = sala.turnStart;
@@ -555,7 +591,7 @@ window.juego = {
     jugadores = sala.jugadores || {};
     if (n === -1) {
       cargar(sala);
-      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0);
       return;
     }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
@@ -601,6 +637,8 @@ function prepararPantalla(otroTablero) {
   relojEnMarcha = false;
   $("obra").innerHTML = "";
   if (otroTablero) $("agua").innerHTML = dibujarAgua(S.g);
+  // En las casillas en alto, el sitio donde se toca sube con el dibujo
+  celdas.forEach((c, i) => { c.style.marginTop = `${-altoDe(S, Math.floor(i / size), i % size) * 100 / Z}%`; });
   celdas.forEach((c) => c.classList.remove("impacto"));
   decir("");
   pintar();
@@ -738,7 +776,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas), "juego"); });
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0), "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------

@@ -1,122 +1,110 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="#f4f5fa">
-<title>Prueba: castillos</title>
-<link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="base.css?v=1">
-<style>
-#tablero { position: relative; gap: 0; padding: 11px; }
-#castillos { position: absolute; inset: 11px; pointer-events: none; }
-#castillos svg { display: block; width: 100%; height: 100%; overflow: visible; }
-/* Las casillas solo recogen los toques; el dibujo está en #castillos, debajo */
-.celda { position: relative; z-index: 1; background: transparent; box-shadow: none; }
-.celda:active { transform: none; box-shadow: none; background-color: rgb(51 56 74 / 0.14); }
-.celda.impacto { animation: brillo 0.55s ease-out; }
-@keyframes brillo { 0%, 30% { background-color: rgb(255 216 102 / 0.95); box-shadow: none; } 100% { background-color: rgb(255 216 102 / 0); box-shadow: none; } }
-.bajando { animation: bajar 0.6s ease-out; transform-origin: 0 0; }
-@keyframes bajar { from { transform: scaleX(0); } }
-.mini .pico, .icono .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
-.deriva { animation: derivar 2.8s ease-in-out infinite alternate; }
-@keyframes derivar { from { transform: translateX(-3px); } to { transform: translateX(4px); } }
-.desvanece { animation: desvanecer 1.2s ease-out both; }
-@keyframes desvanecer { to { opacity: 0; transform: translateY(-14px); } }
-.llama { animation: arder 0.28s ease-in-out infinite alternate; }
-@keyframes arder { to { transform: scaleY(0.72); } }
-.disipada { animation: disipar 0.95s ease-out both; }
-@keyframes disipar { from { transform: scale(1); opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(1.7); opacity: 0; } }
-.andando { animation: andar 0.35s ease-in-out infinite alternate; }
-@keyframes andar { from { transform: translateY(0); } to { transform: translateY(-3px); } }
-@keyframes picar { from { transform: rotate(-32deg); } to { transform: rotate(12deg); } }
-.ola { animation: mecer 1.6s ease-in-out infinite alternate; }
-@keyframes mecer { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .ola, .pico, .bajando, .andando, .deriva, .llama { animation: none !important; } }
-.celda.objetivo { outline: 3px dashed #854f0b; outline-offset: -2px; }
-.celda.elegida { outline: 3px solid var(--texto); outline-offset: -1px; }
-#mecanicas { width: 95vmin; margin: 0 auto 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-#bPasar { grid-column: span 2; }
-#mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 13px 1px 8px; font-size: clamp(11px, 3.5vw, 14px); line-height: 1.2; border-radius: 14px; }
-#mecanicas .dibujo { display: block; width: 36px; height: 36px; }
-#mecanicas .dibujo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-#mecanicas small { position: absolute; top: -6px; right: -3px; border: 2px solid var(--tarjeta); min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
-#mecanicas button[aria-pressed="true"] { border-color: var(--azul-relieve); background: var(--fondo-azul); box-shadow: 0 0 0 2px var(--azul-relieve); }
-#mecanicas button[aria-pressed="true"] small { background: var(--tarjeta); }
-#mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
-#mecanicas button:disabled .dibujo { filter: grayscale(1); opacity: 0.5; }
-#mecanicas button[aria-pressed="true"] .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
-#mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
-.opciones button { flex: 1 1 0; line-height: 1.2; padding: 8px 4px; }
-.opciones button small { display: block; color: var(--texto-suave); font-size: 13px; }
-.opciones button[aria-pressed="true"] small { color: white; }
-.opciones { width: 95vmin; margin-left: auto; margin-right: auto; }
-.opciones button:disabled { color: var(--texto-suave); background-color: var(--neutra); }
-#tiempoTexto { min-width: 48px; }
-#tiempoTexto.prisa { color: #b3261e; }
-#guia { width: 95vmin; margin: 14px auto 24px; text-align: left; }
-#guia summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; font-weight: bold; cursor: pointer; list-style: none;
-  background: var(--tarjeta); border-radius: 14px; box-shadow: inset 0 -4px var(--neutra-relieve); }
-#guia summary::-webkit-details-marker { display: none; }
-#guia summary:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
-#guia summary small { margin-left: auto; font-weight: normal; font-size: 13px; color: var(--texto-suave); text-align: right; }
-.mas { flex: none; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(var(--texto-azul) 0 0) center/14px 3px no-repeat,
-  linear-gradient(var(--texto-azul) 0 0) center/3px 14px no-repeat, var(--azul); box-shadow: inset 0 -3px var(--azul-relieve); transition: transform 0.25s; }
-#guia[open] .mas { transform: rotate(45deg); }
-#tarjetas { display: grid; gap: 10px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-.tarjeta { background: var(--tarjeta); border-radius: 16px; padding: 14px; }
-.tarjeta header { display: flex; align-items: center; gap: 14px; }
-.tarjeta .icono { flex: none; width: 48px; height: 48px; }
-.tarjeta h3 { margin: 0; font-size: 18px; }
-.tarjeta p { margin: 0; line-height: 1.4; }
-.tarjeta .gesto, .tarjeta .dato { font-size: 14px; color: var(--texto-suave); }
-.coste { margin-left: auto; flex: none; max-width: 92px; padding: 5px 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: bold;
-  background: var(--fondo-azul); color: var(--texto-azul); }
-.mini { margin: 12px 0 8px; padding: 14px 0; border-radius: 12px; background: var(--fondo); }
-.mini svg { display: block; width: 220px; margin: 0 auto; overflow: visible; }
-.icono svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.tarjeta .paso { min-height: 24px; text-align: center; font-size: 15px; font-weight: bold; }
-.puntos { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
-.puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
-.puntos i.activo { background: var(--azul-relieve); }
-#cerrarGuia { width: 100%; }
-#final { width: min(320px, 86vw); padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--tarjeta); color: var(--texto); text-align: center; overflow: hidden; }
-#final::backdrop { background: rgb(30 34 50 / 0.55); }
-#final[open] { animation: aparecer 0.35s cubic-bezier(0.2, 1.3, 0.5, 1); }
-@keyframes aparecer { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
-#finalDibujo { margin: 0 -20px 16px; padding: 44px 0 22px; margin-top: -24px; background: var(--fondo); }
-.victoria #finalDibujo { background: var(--fondo-azul); }
-.derrota #finalDibujo { background: var(--fondo-rojo); }
-#finalDibujo svg { display: block; height: 104px; margin: 0 auto; overflow: visible; }
-.bandera { animation: ondear 0.8s ease-in-out infinite alternate; }
-@keyframes ondear { from { transform: scaleX(1); } to { transform: scaleX(0.78); } }
-#final h2 { margin: 0; font-size: 26px; }
-#final p { margin: 6px 0 16px; color: var(--texto-suave); line-height: 1.4; }
-.marcador { display: flex; height: 34px; line-height: 34px; margin-bottom: 18px; border-radius: 17px; overflow: hidden; font-weight: bold; }
-.marcador span { flex: 1 0 40px; }
-#finalAzul { background: var(--azul); color: var(--texto-azul); }
-#finalRojo { background: var(--rojo); color: var(--texto-rojo); }
-#final button { display: block; width: 100%; min-height: 48px; }
-#otraVez { margin-bottom: 8px; border-color: var(--azul); background: var(--azul); color: var(--texto-azul); font-weight: bold; box-shadow: inset 0 -4px var(--azul-relieve); }
-.cae { animation: caerPieza 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
-@keyframes caerPieza { from { opacity: 0; transform: translateY(-34px); } 40% { opacity: 1; } }
-.sube { animation: izar 0.5s ease-out both; }
-@keyframes izar { from { opacity: 0; transform: translateY(34px); } }
-#confeti { position: absolute; inset: 0; pointer-events: none; }
-#confeti i { position: absolute; top: -14px; width: 8px; height: 12px; border-radius: 2px; animation: caer 2s linear 2 both; }
-@keyframes caer { to { transform: translateY(560px) rotate(540deg); } }
-@media (prefers-reduced-motion: reduce) { #final[open], .bandera, .cae, .sube, #mecanicas .pico { animation: none !important; } #confeti { display: none; } }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Prueba: cimas</title>
+  <meta name="description" content="Juego de estrategia por turnos: conquista el tablero con tu castillo, online o contra la máquina.">
+
+  <link rel="icon" href="../icon-192.png">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="theme-color" content="#a83232">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
+
+  <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
+  <link rel="stylesheet" href="../style.css?v=31">
 </head>
 <body>
+<!-- Página de prueba: es el juego con la opción de cimas. Usa los mismos archivos -->
+
+<!-- 🔹 PORTADA -->
+<section id="portada" class="pantalla duelo">
+  <h1 aria-label="Xelvanos vs Tuejanos">
+    <span class="logo"><img src="../img/x-xelva.svg" alt="">elvanos</span>
+  </h1>
+  <div id="muestra" role="img"></div>
+  <div class="logo abajo" aria-hidden="true"><b>vs</b><img src="../img/t-tuejar.svg" alt="">uejanos</div>
+  <div class="interruptores">
+    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button data-opcion="mecanicas"><img src="../img/constructor.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+  </div>
+  <button id="btnOnline" class="grande"><img src="../img/yelmos.svg" alt=""><span id="btnOnlineTexto">Jugar online</span></button>
+  <button id="btnMaquina" class="grande claro"><img src="../img/maquina-azul.svg" alt="">Contra la máquina</button>
+  <button id="btnCodigo" class="linea">Entrar con un código</button>
+  <p class="aviso" aria-live="polite"></p>
+</section>
+
+<!-- 🔹 ENTRAR CON UN CÓDIGO -->
+<section id="codigo" class="pantalla" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Entrar en una sala</h2></header>
+  <div class="bando"><img src="../img/yelmo-azul.svg" alt=""><h3>Tuejanos</h3><p>Este será tu bando</p></div>
+  <form id="formCodigo">
+    <label class="cartel">Escribe el código
+      <span id="torresCodigo" class="torres" aria-hidden="true"><span class="torre azul"></span><span class="torre azul"></span><span class="torre azul"></span><span class="torre azul"></span></span>
+      <input id="codigoInput" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Código de sala">
+    </label>
+    <p class="aviso" aria-live="polite"></p>
+    <button id="btnEntrar" class="grande">Entrar</button>
+  </form>
+</section>
+
+<!-- 🔹 SALA ONLINE -->
+<section id="sala" class="pantalla duelo" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button></header>
+  <div class="jugador"><img id="yelmo1" src="../img/yelmo-rojo.svg" alt=""><div><h2>Xelvanos</h2><p id="estado1"></p></div></div>
+  <div class="cartel">Código de sala
+    <span id="codigoSala" class="torres" role="img"><span class="torre rojo"></span><span class="torre rojo"></span><span class="torre azul"></span><span class="torre azul"></span></span>
+  </div>
+  <div class="jugador derecha"><div><h2>Tuejanos</h2><p id="estado2" aria-live="polite"></p></div><img id="yelmo2" src="../img/yelmo-azul.svg" alt=""></div>
+  <div class="interruptores">
+    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button data-opcion="mecanicas"><img src="../img/constructor.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+  </div>
+  <button id="btnEnviar" class="grande">Enviar el código</button>
+  <button id="btnIniciar" class="grande" hidden>Empezar partida</button>
+  <p id="salaNota" aria-live="polite"></p>
+</section>
+
+<!-- 🔹 CONTRA LA MÁQUINA -->
+<section id="maquina" class="pantalla" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Contra la máquina</h2></header>
+  <div class="bando"><img src="../img/maquina-azul.svg" alt=""><p>Tú llevas a los Xelvanos</p></div>
+  <div id="niveles" role="group" aria-label="Dificultad">
+    <button data-nivel="facil">Fácil<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""></span></button><button data-nivel="normal">Normal<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""></span></button><button data-nivel="dificil">Difícil<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""></span></button>
+  </div>
+  <div class="interruptores">
+    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button data-opcion="mecanicas"><img src="../img/constructor.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+  </div>
+  <button id="btnEmpezar" class="grande">Empezar partida</button>
+</section>
+
+<!-- 🔹 PARTIDA -->
+<main id="juego" hidden>
+<!-- 🔹 CABECERA DE PARTIDA -->
 <div id="cabecera">
-  <div id="datosTurno"><span id="turnoTexto"></span><span id="tiempoTexto"></span><span id="movimientosTexto"></span></div>
-  <div id="barra"><span id="azulTexto" role="img"></span><span id="neutrasTexto" role="img"></span><span id="rojoTexto" role="img"></span></div>
+  <div id="datosTurno">
+    <span id="turnoTexto"></span>
+    <span id="tiempoTexto"></span>
+    <span id="movimientosTexto"></span>
+  </div>
+  <div id="barra">
+    <span id="xelvaTexto" role="img"></span>
+    <span id="neutrasTexto" role="img"></span>
+    <span id="tuejarTexto" role="img"></span>
+  </div>
 </div>
+
+<p id="statusTexto" aria-live="polite"></p>
+
 <div id="tablero"></div>
 <div id="mensaje" aria-live="polite"></div>
-<div id="mecanicas" role="group" aria-label="Mecánicas">
+
+<div id="mecanicas" hidden role="group" aria-label="Mecánicas">
   <button id="bTorreon"><span class="dibujo" aria-hidden="true"></span>Torreón<small></small></button>
   <button id="bConstructor"><span class="dibujo" aria-hidden="true"></span>Constructor<small></small></button>
   <button id="bZapadores"><span class="dibujo" aria-hidden="true"></span>Zapadores<small></small></button>
@@ -125,24 +113,36 @@
   <button id="bColono"><span class="dibujo" aria-hidden="true"></span>Colono<small></small></button>
   <button id="bPasar"><span class="dibujo" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 9L22 20L9 31ZM22 9L35 20L22 31Z" fill="#33384a" stroke="#33384a" stroke-width="3" stroke-linejoin="round"/></svg></span>Pasar turno</button>
 </div>
-<div class="opciones" role="group" aria-label="Partida nueva">
-  <button id="nClasico">Nueva, clásico</button><button id="nMuros">Nueva, con agua</button>
-</div>
-<details id="guia"><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small>El tiempo se para mientras lees</small></summary>
-<div id="tarjetas"></div>
-<button id="cerrarGuia">Volver a la partida</button>
+
+<button id="btnSala" hidden></button>
+</main>
+
+<details id="guia" hidden><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small id="guiaNota"></small></summary>
+  <div id="tarjetas"></div>
+  <button id="cerrarGuia">Cerrar la guía</button>
 </details>
+
 <dialog id="final" aria-labelledby="finalTitulo" aria-describedby="finalTexto">
   <div id="confeti" aria-hidden="true"></div>
   <div id="finalDibujo"></div>
   <h2 id="finalTitulo"></h2>
   <p id="finalTexto"></p>
-  <div class="marcador"><span id="finalAzul"></span><span id="finalRojo"></span></div>
+  <div class="marcador"><span id="finalXelva"></span><span id="finalTuejar"></span></div>
   <button id="otraVez" autofocus>Jugar otra vez</button>
+  <p id="finalEspera">Los Xelvanos pueden empezar otra partida.</p>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
-<script src="mecanicas.js?v=12"></script>
-<script src="castillos.js?v=12"></script>
-<script src="prueba.js?v=12"></script>
+
+<!-- 🔹 JUEGO -->
+<script src="../reglas.js?v=31"></script>
+<script src="../castillos.js?v=31"></script>
+<script src="../maquina.js?v=31"></script>
+<script src="../juego.js?v=31"></script>
+<script src="../inicio.js?v=31"></script>
+<script src="../guia.js?v=31"></script>
+
+<!-- 🔥 SALAS ONLINE -->
+<script type="module" src="../online.js?v=31"></script>
+
 </body>
 </html>

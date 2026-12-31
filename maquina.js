@@ -11,7 +11,7 @@ const NIVELES = {
 const TIEMPO_PENSAR_MS = 500;
 
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2 };
+const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3 };
 
 function valorar(S, j) {
   let nota = 0, dif = 0, libres = 0;
@@ -61,6 +61,11 @@ function valorar(S, j) {
   for (let i = 0; i < 100; i++) {
     if (S.g[Math.floor(i / size)][i % size] !== 0) continue;
     nota += 0.6 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0);
+  }
+  // La cima vale por la ladera que arrastra: interesa tenerla o, al menos, estar más cerca
+  for (const m of S.cimas || []) {
+    const c = S.g[m.x][m.y], i = clave(m.x, m.y);
+    nota += PESOS.cima * (c === j ? 1 : c === 3 - j ? -1 : 0.5 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0));
   }
   return nota + dif;
 }

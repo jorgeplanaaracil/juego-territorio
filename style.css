@@ -295,6 +295,7 @@ body.inicio { padding: 0; background-color: #234a96; }
 .interruptores button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
 .interruptores button[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.55; }
 .interruptores button:disabled { cursor: default; }
+.interruptores [data-opcion="cimas"] { grid-column: span 2; }
 .interruptores img { height: 34px; }
 .interruptores [data-opcion="agua"] img { height: 25px; }
 

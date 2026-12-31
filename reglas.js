@@ -7,6 +7,8 @@
 //   niebla     un caldero que oculta lo que hay a su alrededor
 //   caballo    cebo: si el rival lo conquista, al turno siguiente salen los soldados
 //   colono     camina hasta una casilla libre y funda una aldea
+// Y un elemento del terreno, con mecánicas o sin ellas:
+//   cima       quien la ocupa se queda también las casillas de su ladera, aunque sean del rival
 // Los costes están juntos aquí para poder ajustarlos.
 const COSTE = {
   expandir: 1,
@@ -17,7 +19,8 @@ const COSTE = {
   grua: 0,  // gratis, pero necesita un torreón (altura 2 a 3)
   puente: 1,
   colono: 1,
-  caballo: 3
+  caballo: 3,
+  cima: 3
 };
 const RADIO_NIEBLA = 2;  // casillas en recto desde el caldero: un rombo de 13
 const TURNOS_NIEBLA = 4; // turnos de su dueño
@@ -36,8 +39,8 @@ function gridVacio() {
   return Array(size).fill().map(() => Array(size).fill(0));
 }
 
-function crearGridInicial(modeloElegido) {
-  return ponerBases(modeloElegido === "muros" ? crearMuros() : gridVacio());
+function crearGridInicial(modeloElegido, cimas = []) {
+  return ponerBases(modeloElegido === "muros" ? crearMuros(cimas) : gridVacio());
 }
 
 // Mismo tablero (con sus muros) y solo las dos bases ocupadas
@@ -49,8 +52,8 @@ const azar = (n) => Math.floor(Math.random() * n);
 
 // Muros al azar: tramos de 1 a 3 casillas, cada uno con su gemelo girado 180°
 // para que el tablero sea igual visto desde las dos esquinas.
-function crearMuros() {
-  const objetivo = 10 + 2 * azar(4); // entre 10 y 16 casillas
+function crearMuros(cimas = []) {
+  const objetivo = cimas.length ? 6 + 2 * azar(3) : 10 + 2 * azar(4); // 10-16 casillas; con cimas, 6-10
   let t = gridVacio();
   let puestas = 0;
 
@@ -70,13 +73,25 @@ function crearMuros() {
       else y += azar(2) ? 1 : -1;
     }
 
-    if (nuevas > 0 && tableroValido(prueba)) {
+    if (nuevas > 0 && tableroValido(prueba) && cimas.every((m) => prueba[m.x][m.y] !== MURO &&
+      ladera(m).filter(([a, b]) => prueba[a][b] === MURO).length <= 2)) {
       t = prueba;
       puestas += nuevas;
     }
   }
 
   return t;
+}
+
+// Dos cimas gemelas, cada una a la misma distancia de un castillo que la otra del otro.
+// Sus laderas no se tocan entre ellas ni con las bases
+function crearCimas() {
+  for (;;) {
+    const x = 2 + azar(size - 4), y = 1 + azar(size - 2);
+    const [a, b] = [size - 1 - x, size - 1 - y];
+    if (x + y < 6 || x + y > 9 || Math.max(Math.abs(x - a), Math.abs(y - b)) < 3) continue;
+    return [{ x, y }, { x: a, y: b }];
+  }
 }
 
 // Bases despejadas, todo comunicado y sin callejones de una sola entrada
@@ -117,11 +132,13 @@ const dentro = (x, y) => x >= 0 && x < size && y >= 0 && y < size;
 const esEsquina = (x, y) => (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
 const clave = (x, y) => x * size + y;
 
-function nuevaPartida(modelo, mecanicas) {
+function nuevaPartida(modelo, mecanicas, conCimas = false) {
+  const cimas = conCimas ? crearCimas() : [];
   return {
     modelo,                                          // "clasico" o "muros" (con agua)
     mecanicas: Boolean(mecanicas),
-    g: crearGridInicial(modelo),                     // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
+    cimas,                                           // [{ x, y }]
+    g: crearGridInicial(modelo, cimas),              // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
     h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon, 3 grua
     niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
     diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
@@ -151,6 +168,13 @@ const copiar = (S) => ({
   rastro: S.rastro.slice(),
   aldeas: S.aldeas.slice()
 });
+
+// ---------------- CIMAS ----------------
+const ladera = (m) => [...DIRS, ...DIAGS].map(([dx, dy]) => [m.x + dx, m.y + dy]).filter(([a, b]) => dentro(a, b));
+const esCima = (S, x, y) => Boolean(S.cimas?.some((m) => m.x === x && m.y === y));
+const enLadera = (S, x, y) => Boolean(S.cimas?.some((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) === 1));
+// Se sube desde cualquiera de las casillas de la ladera
+const puedeSubir = (t, x, y, j) => ladera({ x, y }).some(([a, b]) => t[a][b] === j);
 
 // ---------------- NIEBLA ----------------
 const enRombo = (n, x, y) => Math.abs(x - n.x) + Math.abs(y - n.y) <= RADIO_NIEBLA;
@@ -193,6 +217,8 @@ function vistaDe(S, jugador) {
 function protegida(S, x, y, t = S.g) {
   const j = t[x][y];
   if (esEsquina(x, y) || S.h[x][y] >= 2) return true;
+  // Ni la cima ni su ladera están nunca seguras: solo aguantan los torreones
+  if (esCima(S, x, y) || enLadera(S, x, y)) return false;
 
   const v = DIRS.map(([dx, dy]) => {
     const a = x + dx, b = y + dy;
@@ -206,8 +232,16 @@ const toca = (t, x, y, j) => DIRS.some(([dx, dy]) => t[x + dx]?.[y + dy] === j);
 
 // ---------------- CAPTURAS Y ZONAS ----------------
 function tomar(S, x, y, j) {
+  const cambia = S.g[x][y] !== j;
   S.g[x][y] = j;
   S.h[x][y] = 1;
+  // Con la cima cae la ladera entera, menos el agua y los torreones del rival
+  if (cambia && esCima(S, x, y)) {
+    ladera({ x, y }).forEach(([a, b]) => {
+      const c = S.g[a][b];
+      if (c === 0 || (c === 3 - j && S.h[a][b] < 2)) tomar(S, a, b, j);
+    });
+  }
 }
 
 // Como en el juego normal (1+1, 2+2, 3+3), pero una torre solo pierde un nivel por turno
@@ -224,7 +258,7 @@ function capturarLineas(S, j) {
             const medio = c.slice(n, 2 * n);
             const extremos = [...c.slice(0, n), ...c.slice(2 * n)];
             if (extremos.some(([a, b]) => S.g[a][b] !== j)) continue;
-            if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO)) continue;
+            if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO || esCima(S, a, b))) continue; // a la cima solo se sube
 
             let hecho = false;
             for (const [a, b] of medio) {
@@ -293,6 +327,15 @@ function alcance(S, j) {
           t[x][y] = j;
           cambios = true;
         }
+        if (t[x][y] !== j && esCima(S, x, y) && puedeSubir(t, x, y, j)) {
+          t[x][y] = j;
+          cambios = true;
+        }
+        if (t[x][y] !== j && t[x][y] !== MURO && (t[x][y] === 0 || S.h[x][y] < 2) &&
+            S.cimas?.some((m) => t[m.x][m.y] === j && Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) === 1)) {
+          t[x][y] = j;
+          cambios = true;
+        }
         for (const [dx, dy] of [[1, 0], [0, 1]]) {
           for (let n = 1; n <= 3; n++) {
             let vale = true;
@@ -333,7 +376,7 @@ function asignarSeguras(S) {
 function finalesPuente(S, x, y) {
   const j = S.g[x][y];
   return DIRS.map(([dx, dy]) => [x + 2 * dx, y + 2 * dy]).filter(([a, b]) =>
-    dentro(a, b) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
+    dentro(a, b) && !esCima(S, a, b) && !esCima(S, (x + a) / 2, (y + b) / 2) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
     (S.g[a][b] === 0 || !protegida(S, a, b)));
 }
 
@@ -341,7 +384,7 @@ function finalesPuente(S, x, y) {
 // casillas cerradas (muros o protegidas del rival), para respetar las zonas seguras.
 function pasoDiagonal(S, x, y, dx, dy, j) {
   const a = x + dx, b = y + dy;
-  if (!dentro(a, b) || (S.g[a][b] !== 0 && S.g[a][b] !== j)) return false;
+  if (!dentro(a, b) || esCima(S, a, b) || (S.g[a][b] !== 0 && S.g[a][b] !== j)) return false;
   const cerrada = (p, q) => S.g[p][q] === MURO || (S.g[p][q] === 3 - j && protegida(S, p, q));
   return !(cerrada(a, y) && cerrada(x, b));
 }
@@ -367,7 +410,7 @@ function caminosColono(V, j) {
     const [x, y] = cola[i];
     for (const [dx, dy] of DIRS) {
       const a = x + dx, b = y + dy;
-      if (V.g[a]?.[b] !== 0 || previa.has(clave(a, b))) continue;
+      if (V.g[a]?.[b] !== 0 || esCima(V, a, b) || previa.has(clave(a, b))) continue;
       previa.set(clave(a, b), [x, y]);
       cola.push([a, b]);
       destinos.push([a, b]);
@@ -392,7 +435,9 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       const c = V.g[x][y];
-      if (c === 0) {
+      if (esCima(V, x, y)) {
+        if (c !== j && V.mov >= COSTE.cima && puedeSubir(V.g, x, y, j)) lista.push({ t: "cima", x, y, c: COSTE.cima });
+      } else if (c === 0) {
         if (!toca(V.g, x, y, j)) continue;
         if (V.mov >= COSTE.expandir) lista.push({ t: "expandir", x, y, c: COSTE.expandir });
         if (!V.niebla[j] && puede("niebla", COSTE.niebla)) lista.push({ t: "niebla", x, y, c: COSTE.niebla });
@@ -419,7 +464,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
         // Ni en el caldero, ni en la esquina, ni en un torreón: los dos últimos no se pueden conquistar
-        if (V.g[x][y] === j && V.h[x][y] === 1 && !esCaldero(V, j, x, y) && !esEsquina(x, y)) {
+        if (V.g[x][y] === j && V.h[x][y] === 1 && !esCaldero(V, j, x, y) && !esEsquina(x, y) && !esCima(V, x, y)) {
           lista.push({ t: "caballo", x, y, c: COSTE.caballo });
         }
       }
@@ -432,7 +477,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
 // Hace la jugada (ya comprobada) y devuelve lo que ha pasado
 function hacer(S, a) {
   const j = S.turno;
-  const r = { descubierta: null, fallida: false, camino: null };
+  const r = { descubierta: null, fallida: false, camino: null, cima: null };
   S.mov -= a.c;
 
   if (a.t === "colono") {
@@ -465,7 +510,10 @@ function hacer(S, a) {
       r.fallida = true; // la defendían casillas que no se ven: solo pierde 1
       S.mov += a.c - 1;
     } else {
+      // Cómo estaba la ladera, para animar cómo cae
+      if (a.t === "cima") r.cima = [[a.x, a.y], ...ladera(a)].map(([x, y]) => [x, y, S.g[x][y], S.h[x][y]]).filter((c) => c[2] !== j && c[2] !== MURO);
       tomar(S, a.x, a.y, j);
+      if (r.cima) r.cima = r.cima.filter(([x, y]) => S.g[x][y] === j);
       if (a.t === "niebla") S.niebla[j] = { x: a.x, y: a.y, quedan: TURNOS_NIEBLA, vistas: [] };
       if (a.t === "puente") S.puentes.push({ x: a.desde[0], y: a.desde[1], a: a.x, b: a.y, c: j });
       if (a.t === "zapadores") S.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
@@ -478,7 +526,8 @@ function hacer(S, a) {
 
 function resolver(S, j, seguras = true) {
   capturarLineas(S, j);
-  capturarRodeadas(S);
+  // Con cimas una muralla puede caer de golpe: solo vale el cálculo completo de zonas seguras
+  if (!S.cimas?.length || !seguras) capturarRodeadas(S);
   if (seguras) asignarSeguras(S);
   for (const k of [1, 2]) {
     const d = S.diag[k];
@@ -512,7 +561,7 @@ function asaltar(S, j) {
   S.caballos[j] = null;
   tomar(S, x, y, j);
   const casillas = DIRS.map(([dx, dy]) => [x + dx, y + dy])
-    .filter(([a, b]) => S.g[a]?.[b] === 3 - j && !protegida(S, a, b));
+    .filter(([a, b]) => S.g[a]?.[b] === 3 - j && !protegida(S, a, b) && !esCima(S, a, b));
   casillas.forEach(([a, b]) => tomar(S, a, b, j));
   S.golpe = [];
   capturarLineas(S, j);
