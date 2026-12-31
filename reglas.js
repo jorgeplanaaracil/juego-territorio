@@ -27,8 +27,8 @@ const MURO = 3;
 
 // ---------------- MODELOS DE TABLERO ----------------
 function ponerBases(t) {
-  t[0][0] = 1;                 // Jugador A (Azul), esquina superior izquierda
-  t[size - 1][size - 1] = 2;   // Jugador B (Rojo), esquina inferior derecha
+  t[0][0] = 1;                 // Jugador A (Xelvanos), esquina superior izquierda
+  t[size - 1][size - 1] = 2;   // Jugador B (Tuejanos), esquina inferior derecha
   return t;
 }
 
@@ -121,7 +121,7 @@ function nuevaPartida(modelo, mecanicas) {
   return {
     modelo,                                          // "clasico" o "muros" (con agua)
     mecanicas: Boolean(mecanicas),
-    g: crearGridInicial(modelo),                     // 0 libre, 1 azul, 2 rojo, 3 muro
+    g: crearGridInicial(modelo),                     // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
     h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon, 3 grua
     niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
     diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador

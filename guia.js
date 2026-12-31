@@ -1,6 +1,6 @@
 // ==================== GUÍA ANIMADA DE LAS MECÁNICAS ====================
 // Cada fotograma: 3 filas de 5 casillas y su explicación, dibujado igual que el juego.
-// a azul, r rojo, # agua, N caldero con su niebla, ? tapada por niebla rival, T torreón, C constructor, Z zapadores, H caballo escondido,
+// a tuya, r rival, # agua, N caldero con su niebla, ? tapada por niebla rival, T torreón, C constructor, Z zapadores, H caballo escondido,
 // h caballo ya conquistado por el rival, A aldea, c colono andando
 const pasoHecho = (x, y, a, b) => ({ x, y, a, b, c: 1 });
 function minijuego(filas, extra = {}) {
@@ -49,10 +49,10 @@ const GUIA = [
 const CALDERO = `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${caldero(1)}<g transform="translate(1 -11) scale(0.95)">${NUBE}</g></svg>`;
 const COLONO = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(20 21) scale(1.12)">${colono(1, -0.7)}</g></svg>`;
 
-// Las piezas se dibujan en azul; para el Jugador B se cambian al rojo
-const A_ROJO = [[CLARO, 1], [OSCURO, 1], [TRAZO, 1], [PALIDO, 1]].map(([color]) => [color[1], color[2]]);
+// Las piezas se dibujan con el color de los Xelvanos; para los Tuejanos se cambian al suyo
+const CAMBIOS = [[CLARO, 1], [OSCURO, 1], [TRAZO, 1], [PALIDO, 1]].map(([color]) => [color[1], color[2]]);
 const enMiColor = (dibujo) => (yo === 1 ? dibujo
-  : A_ROJO.reduce((d, [azul, rojo]) => d.replaceAll(azul, rojo), dibujo).replaceAll("#muralla1", "#muralla2"));
+  : CAMBIOS.reduce((d, [suyo, mio]) => d.replaceAll(suyo, mio), dibujo).replaceAll("#muralla1", "#muralla2"));
 
 function dibujarBotones() {
   const poner = (id, dibujo) => { $(id).querySelector(".dibujo").innerHTML = enMiColor(dibujo); };

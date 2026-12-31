@@ -28,17 +28,14 @@ const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
 // Un asiento desconectado queda libre para otra persona pasado este tiempo
-const ASIENTO_CADUCA_MS = 60000;
+const ASIENTO_CADUCA_MS = 5 * 60000;
+// Una sala sin nadie durante este tiempo se da por terminada y su código se reutiliza
+const SALA_CADUCA_MS = 30 * 60000;
 
 let roomCode = null;
 let playerId = null;
 let conectado = false;
 let dejarDeEscuchar = null;
-
-const roomInput = document.getElementById("roomInput");
-const joinBtn = document.getElementById("joinBtn");
-const roomTexto = document.getElementById("roomTexto");
-const playerTexto = document.getElementById("playerTexto");
 
 // -------------------- RELOJ COMÚN --------------------
 // Diferencia entre el reloj de este dispositivo y el del servidor
@@ -74,8 +71,6 @@ try { misIds = JSON.parse(leer("localStorage", "territorio-ids")) || []; } catch
 misIds = [miId, ...misIds.filter((id) => id !== miId)].slice(0, 20);
 guardar("localStorage", "territorio-ids", JSON.stringify(misIds));
 
-roomInput.value = leer("sessionStorage", "territorio-sala") || "";
-
 // -------------------- ASIENTOS --------------------
 // jugadores: { A: { id, online, visto }, B: { ... } }
 function asientoLibre(asiento) {
@@ -83,12 +78,25 @@ function asientoLibre(asiento) {
   return !asiento.online && window.ahora() - (asiento.visto || 0) > ASIENTO_CADUCA_MS;
 }
 
-function elegirAsiento(jugadores) {
+// El asiento que ya era mío, aunque haya cerrado la página
+function miAsiento(jugadores) {
   const letras = ["A", "B"];
   return letras.find((l) => jugadores[l]?.id === miId) ||
     letras.find((l) => jugadores[l] && !jugadores[l].online && misIds.includes(jugadores[l].id)) ||
-    letras.find((l) => asientoLibre(jugadores[l])) ||
     null;
+}
+
+// Quien entra ocupa primero el B: quien ha creado la sala puede estar un rato fuera
+// mandando el código y no debe perder el suyo
+const elegirAsiento = (jugadores) =>
+  miAsiento(jugadores) || ["B", "A"].find((l) => asientoLibre(jugadores[l])) || null;
+
+function salaTerminada(sala) {
+  if (!sala || !sala.estado) return true;
+  return ["A", "B"].every((l) => {
+    const a = sala.jugadores?.[l];
+    return !a?.id || (!a.online && window.ahora() - (a.visto || 0) > SALA_CADUCA_MS);
+  });
 }
 
 function refAsiento() {
@@ -115,6 +123,7 @@ async function salirDeSala() {
   dejarDeEscuchar?.();
   const asiento = refAsiento();
   playerId = null;
+  guardar("sessionStorage", "territorio-sala", null);
   await onDisconnect(asiento).cancel();
   await runTransaction(asiento, (a) => {
     if (!a) return a;
@@ -123,43 +132,57 @@ async function salirDeSala() {
   });
 }
 
-// -------------------- JOIN ROOM --------------------
-async function joinRoom(code) {
-  window.juego.salir();
+// -------------------- CREAR Y ENTRAR --------------------
+// Transacciones: aunque dos personas entren a la vez, cada asiento es de una sola
+const sentado = () => ({ id: miId, online: true, visto: window.ahora() });
+
+// Busca un código libre y se sienta como Jugador A
+async function crear() {
   await salirDeSala();
+  for (let intento = 0; intento < 12; intento++) {
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    const resultado = await runTransaction(ref(db, "rooms/" + code), (sala) => {
+      if (!salaTerminada(sala)) return;
+      return { ...window.juego.salaNueva(), jugadores: { A: sentado() } };
+    }, { applyLocally: false });
+    if (resultado.committed) return sentarse(code, "A");
+  }
+  return "red";
+}
 
-  const roomRef = ref(db, "rooms/" + code);
+// Entra en una sala que ya existe. Con soloMio, solo si ya estaba sentado en ella
+async function entrar(code, soloMio = false) {
+  await salirDeSala();
   let asiento = null;
-
-  // Transacción: aunque dos personas entren a la vez, cada asiento es de una sola
-  const resultado = await runTransaction(roomRef, (sala) => {
-    const jugadores = sala?.jugadores || {};
-    const abandonada = !sala || !sala.estado ||
-      (elegirAsiento(jugadores) === "A" && jugadores.A?.id !== miId &&
-        asientoLibre(jugadores.A) && asientoLibre(jugadores.B));
-
-    const nueva = abandonada ? { ...window.juego.salaNueva(), jugadores: {} } : { ...sala, jugadores: { ...jugadores } };
-    asiento = elegirAsiento(nueva.jugadores);
-    if (!asiento) return;
-
-    nueva.jugadores[asiento] = { id: miId, online: true, visto: window.ahora() };
-    return nueva;
+  let fallo = "no";
+  const resultado = await runTransaction(ref(db, "rooms/" + code), (sala) => {
+    asiento = null;
+    fallo = "no";
+    // null puede ser solo que aún no ha llegado del servidor: se devuelve tal cual para que lo compruebe
+    if (!sala) return sala;
+    const jugadores = sala.jugadores || {};
+    asiento = miAsiento(jugadores);
+    if (!asiento && (soloMio || salaTerminada(sala))) return;
+    asiento = asiento || elegirAsiento(jugadores);
+    if (!asiento) {
+      fallo = "llena";
+      return;
+    }
+    return { ...sala, jugadores: { ...jugadores, [asiento]: sentado() } };
   }, { applyLocally: false });
 
-  if (!resultado.committed) {
-    roomTexto.innerText = "Sala: -";
-    playerTexto.innerText = "Jugador: -";
-    alert("La sala " + code + " ya tiene dos jugadores. Prueba con otro código.");
-    return;
+  if (!resultado.committed || !asiento) {
+    if (soloMio) guardar("sessionStorage", "territorio-sala", null);
+    return fallo;
   }
+  return sentarse(code, asiento);
+}
 
+function sentarse(code, asiento) {
+  const roomRef = ref(db, "rooms/" + code);
   roomCode = code;
   playerId = asiento;
   guardar("sessionStorage", "territorio-sala", code);
-
-  roomTexto.innerText = "Sala: " + code;
-  playerTexto.innerText = "Jugador: " + playerId + (playerId === "A" ? " (Azul)" : " (Rojo)");
-
   window.juego.entrar(playerId);
   marcarPresencia();
 
@@ -174,7 +197,7 @@ async function joinRoom(code) {
       dejarDeEscuchar?.();
       onDisconnect(refAsiento()).cancel();
       playerId = null;
-      playerTexto.innerText = "Jugador: -";
+      guardar("sessionStorage", "territorio-sala", null);
       window.juego.perderAsiento();
       return;
     }
@@ -200,25 +223,5 @@ async function publicar(datos, nBase) {
   return resultado.committed;
 }
 
-window.online = { publicar, salir: salirDeSala };
-
-// -------------------- BOTONES --------------------
-joinBtn.addEventListener("click", async () => {
-  const code = roomInput.value.trim();
-
-  if (!/^\d{4}$/.test(code)) {
-    alert("Código de 4 dígitos");
-    return;
-  }
-  if (playerId && code === roomCode) return;
-
-  joinBtn.disabled = true;
-  try {
-    await joinRoom(code);
-  } catch (error) {
-    console.error(error);
-    alert("No se ha podido entrar en la sala. Comprueba tu conexión.");
-  } finally {
-    joinBtn.disabled = false;
-  }
-});
+window.online = { crear, entrar, publicar, salir: salirDeSala, sala: () => roomCode };
+window.juego.salasListas(leer("sessionStorage", "territorio-sala"));

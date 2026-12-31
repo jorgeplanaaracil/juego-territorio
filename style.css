@@ -30,7 +30,7 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: Barlow, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   text-align: center;
   margin: 0;
   padding: 10px 0;
@@ -52,11 +52,11 @@ body {
 
 /* 🔹 fondo según el turno */
 body.turno-1 {
-  background-color: var(--fondo-azul);
+  background-color: var(--fondo-rojo);
 }
 
 body.turno-2 {
-  background-color: var(--fondo-rojo);
+  background-color: var(--fondo-azul);
 }
 
 /* 🔹 TABLERO: 10 columnas sobre una tarjeta blanca. Las casillas solo recogen los
@@ -84,13 +84,11 @@ body.turno-2 {
 }
 
 /* 🔹 sala y mensajes */
-#sala p,
 #statusTexto {
   margin: 10px 0;
 }
 
-#statusTexto,
-#modeloTexto {
+#statusTexto {
   color: var(--texto-suave);
 }
 
@@ -119,58 +117,6 @@ button:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--texto);
   outline-offset: 2px;
-}
-
-#roomInput {
-  width: 185px;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-#roomInput::placeholder {
-  color: var(--texto-suave);
-}
-
-#btnMaquina {
-  display: block;
-  margin: 8px auto 0;
-}
-
-.opciones {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin: 8px 0 12px;
-}
-
-.opciones button {
-  padding: 8px 10px;
-  font-size: 15px;
-}
-
-.opciones button[aria-pressed="true"] {
-  border-color: var(--texto);
-  background-color: var(--texto);
-  color: white;
-}
-
-#btnIniciar {
-  padding: 8px 24px;
-  border-color: var(--azul);
-  background-color: var(--azul);
-  color: var(--texto-azul);
-  font-weight: bold;
-  box-shadow: inset 0 -4px var(--azul-relieve);
-}
-
-#btnIniciar:disabled {
-  border-color: var(--borde);
-  background-color: var(--neutra);
-  color: var(--texto-suave);
-  font-weight: normal;
-  box-shadow: none;
-  cursor: default;
 }
 
 /* 🔹 cabecera: mismo ancho que el tablero */
@@ -224,9 +170,9 @@ input:focus-visible {
   font-size: 0;
 }
 
-#azulTexto { background-color: var(--azul); color: var(--texto-azul); }
+#xelvaTexto { background-color: var(--rojo); color: var(--texto-rojo); }
 #neutrasTexto { background-color: var(--tarjeta); color: var(--texto-suave); }
-#rojoTexto { background-color: var(--rojo); color: var(--texto-rojo); }
+#tuejarTexto { background-color: var(--azul); color: var(--texto-azul); }
 
 /* 🔹 castillos, mecánicas, guía y final */
 #castillos { position: absolute; inset: 11px; pointer-events: none; }
@@ -258,8 +204,8 @@ input:focus-visible {
 #mecanicas button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 13px 1px 8px; font-size: clamp(11px, 3.5vw, 14px); line-height: 1.2; border-radius: 14px; }
 #mecanicas .dibujo { display: block; width: 36px; height: 36px; }
 #mecanicas .dibujo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-#mecanicas small { position: absolute; top: -6px; right: -3px; border: 2px solid var(--tarjeta); min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: var(--fondo-azul); color: var(--texto-azul); }
-#mecanicas button[aria-pressed="true"] { border-color: var(--azul-relieve); background: var(--fondo-azul); box-shadow: 0 0 0 2px var(--azul-relieve); }
+#mecanicas small { position: absolute; top: -6px; right: -3px; border: 2px solid var(--tarjeta); min-width: 24px; padding: 2px 5px; border-radius: 9px; font-size: 13px; font-weight: bold; background: #fff0c2; color: var(--texto); }
+#mecanicas button[aria-pressed="true"] { border-color: var(--destello-relieve); background: #fff7dd; box-shadow: 0 0 0 2px var(--destello-relieve); }
 #mecanicas button[aria-pressed="true"] small { background: var(--tarjeta); }
 #mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
 #mecanicas button:disabled .dibujo { filter: grayscale(1); opacity: 0.5; }
@@ -274,7 +220,7 @@ input:focus-visible {
 #guia summary:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
 #guia summary small { margin-left: auto; font-weight: normal; font-size: 13px; color: var(--texto-suave); text-align: right; }
 .mas { flex: none; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(var(--texto-azul) 0 0) center/14px 3px no-repeat,
-  linear-gradient(var(--texto-azul) 0 0) center/3px 14px no-repeat, var(--azul); box-shadow: inset 0 -3px var(--azul-relieve); transition: transform 0.25s; }
+  linear-gradient(var(--texto-azul) 0 0) center/3px 14px no-repeat, var(--destello); box-shadow: inset 0 -3px var(--destello-relieve); transition: transform 0.25s; }
 #guia[open] .mas { transform: rotate(45deg); }
 #tarjetas { display: grid; gap: 10px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .tarjeta { background: var(--tarjeta); border-radius: 16px; padding: 14px; }
@@ -284,33 +230,33 @@ input:focus-visible {
 .tarjeta p { margin: 0; line-height: 1.4; }
 .tarjeta .gesto, .tarjeta .dato { font-size: 14px; color: var(--texto-suave); }
 .coste { margin-left: auto; flex: none; max-width: 92px; padding: 5px 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: bold;
-  background: var(--fondo-azul); color: var(--texto-azul); }
+  background: #fff0c2; color: var(--texto); }
 .mini { margin: 12px 0 8px; padding: 14px 0; border-radius: 12px; background: var(--fondo); }
 .mini svg { display: block; width: 220px; margin: 0 auto; overflow: visible; }
 .icono svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .tarjeta .paso { min-height: 24px; text-align: center; font-size: 15px; font-weight: bold; }
 .puntos { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
 .puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
-.puntos i.activo { background: var(--azul-relieve); }
+.puntos i.activo { background: var(--texto); }
 #cerrarGuia { width: 100%; }
 #final { width: min(320px, 86vw); padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--tarjeta); color: var(--texto); text-align: center; overflow: hidden; }
 #final::backdrop { background: rgb(30 34 50 / 0.55); }
 #final[open] { animation: aparecer 0.35s cubic-bezier(0.2, 1.3, 0.5, 1); }
 @keyframes aparecer { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
 #finalDibujo { margin: 0 -20px 16px; padding: 44px 0 22px; margin-top: -24px; background: var(--fondo); }
-.azul #finalDibujo { background: var(--fondo-azul); }
-.rojo #finalDibujo { background: var(--fondo-rojo); }
+.tuejar #finalDibujo { background: var(--fondo-azul); }
+.xelva #finalDibujo { background: var(--fondo-rojo); }
 #finalDibujo svg { display: block; height: 104px; margin: 0 auto; overflow: visible; }
 .bandera { animation: ondear 0.8s ease-in-out infinite alternate; }
 @keyframes ondear { from { transform: scaleX(1); } to { transform: scaleX(0.78); } }
-#final h2 { margin: 0; font-size: 26px; }
+#final h2 { margin: 0; font: 400 32px/1.25 Anton, Impact, sans-serif; }
 #final p { margin: 6px 0 16px; color: var(--texto-suave); line-height: 1.4; }
 .marcador { display: flex; height: 34px; line-height: 34px; margin-bottom: 18px; border-radius: 17px; overflow: hidden; font-weight: bold; }
 .marcador span { flex: 1 0 40px; }
-#finalAzul { background: var(--azul); color: var(--texto-azul); }
-#finalRojo { background: var(--rojo); color: var(--texto-rojo); }
+#finalXelva { background: var(--rojo); color: var(--texto-rojo); }
+#finalTuejar { background: var(--azul); color: var(--texto-azul); }
 #final button { display: block; width: 100%; min-height: 48px; }
-#otraVez { margin-bottom: 8px; border-color: var(--azul); background: var(--azul); color: var(--texto-azul); font-weight: bold; box-shadow: inset 0 -4px var(--azul-relieve); }
+#otraVez { margin-bottom: 8px; border-color: var(--destello); background: var(--destello); color: var(--texto); font-weight: bold; box-shadow: inset 0 -4px var(--destello-relieve); }
 .cae { animation: caerPieza 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
 @keyframes caerPieza { from { opacity: 0; transform: translateY(-34px); } 40% { opacity: 1; } }
 .sube { animation: izar 0.5s ease-out both; }
@@ -320,9 +266,82 @@ input:focus-visible {
 @keyframes caer { to { transform: translateY(560px) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { #final[open], .bandera, .cae, .sube, #mecanicas .pico { animation: none !important; } #confeti { display: none; } }
 
-/* 🔹 opciones de la sala: una fila con su nombre delante */
-.opciones { width: 95vmin; margin: 6px auto; align-items: center; }
-.opciones > span { flex: none; width: 76px; text-align: left; font-size: 14px; color: var(--texto-suave); }
-.opciones button { flex: 1 1 0; padding: 8px 4px; font-size: 14px; line-height: 1.2; }
-#btnIniciar { margin: 6px 0 2px; }
+
+/* 🔹 PANTALLAS DE INICIO: rojo de Xelva y azul de Tuéjar separados por una franja dorada */
+body.inicio { padding: 0; background-color: #234a96; }
+.pantalla { --u: min(1vw, 3.95px); position: relative; z-index: 0; overflow: hidden; min-height: 100vh; min-height: 100svh; padding: 20px max(20px, calc(50% - 171px)) 24px;
+  display: flex; flex-direction: column; justify-content: center; gap: 11px; color: #fff; background: #234a96; }
+.duelo::before, .duelo::after { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 52%; background: #a83232; clip-path: polygon(0 0, 100% 0, 100% 52%, 0 100%); }
+.duelo::before { height: calc(52% + 8px); background: var(--destello); }
+#sala::after { height: 57%; clip-path: polygon(0 0, 100% 0, 100% 62%, 0 100%); }
+#sala::before { height: calc(57% + 8px); clip-path: polygon(0 0, 100% 0, 100% 62%, 0 100%); }
+.pantalla h1, .pantalla h2, .pantalla h3, .pantalla p { margin: 0; }
+.pantalla h2, .pantalla h3, .logo, .grande, .torre, #niveles button { font-family: Anton, Impact, sans-serif; font-weight: 400; }
+.pantalla button { touch-action: manipulation; }
+.pantalla button:focus-visible { outline-color: #fff; }
+
+.logo { display: flex; align-items: center; justify-content: flex-start; font-size: min(calc(16.4 * var(--u)), 9.4vh); line-height: 1.1; text-transform: uppercase; }
+.logo img { height: 1.62em; margin-right: 0.04em; }
+.logo.abajo { justify-content: flex-end; }
+.logo.abajo img { height: 1.55em; }
+.logo b { flex: none; width: 2.2em; height: 2.2em; margin-right: auto; border: 3px solid var(--destello); border-radius: 50%; background: #0a1226; color: var(--destello);
+  font-size: 0.36em; font-weight: 400; line-height: 1; display: flex; align-items: center; justify-content: center; }
+#muestra { align-self: center; width: min(100%, 47vh); padding: 1.6%; border: 4px solid var(--destello); border-radius: 20px; background: var(--tarjeta); }
+#muestra svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.interruptores { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.interruptores button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; padding: 4px 6px; border: 4px solid #5f7fbd; border-radius: 14px;
+  background: #1a3a78; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.1; }
+.interruptores button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
+.interruptores button[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.55; }
+.interruptores button:disabled { cursor: default; }
+.interruptores img { height: 34px; }
+.interruptores [data-opcion="agua"] img { height: 25px; }
+
+.grande { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 12px; border: 0; border-radius: 14px;
+  background: var(--destello); color: #0a1226; font-size: 24px; }
+.grande.claro { background: #fff; }
+.grande img { height: 42px; }
+.grande:disabled { background: #b9c3d9; color: #26324f; cursor: default; }
+.linea { min-height: 50px; border: 2px solid #fff; border-radius: 14px; background: transparent; color: #fff; font-size: 18px; font-weight: 700; }
+.linea:disabled { opacity: 0.6; }
+.aviso { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.aviso:empty { display: none; }
+
+.pantalla header { display: flex; align-items: center; gap: 14px; }
+.pantalla header h2 { font-size: 28px; line-height: 1.2; text-align: left; }
+.volver { flex: none; width: 48px; height: 48px; padding: 0; border: 2px solid #fff; border-radius: 14px; background: transparent; }
+.volver svg { display: block; width: 22px; margin: auto; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+.cartel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px -8px; padding: 16px 8px 18px; border: 4px solid var(--destello); border-radius: 20px;
+  background: #0a1226; color: #fff; font-size: 18px; font-weight: 700; }
+.torres { display: flex; justify-content: center; gap: 5px; width: 100%; }
+.torre { flex: 0 1 78px; aspect-ratio: 40 / 42; background: center / contain no-repeat; display: flex; align-items: center; justify-content: center; font-size: 34px; line-height: 1; }
+.torre.rojo { background-image: url(img/torreon-rojo.svg); color: #2b0606; }
+.torre.azul { background-image: url(img/torreon-azul.svg); color: #07162f; }
+.torre.toca { filter: drop-shadow(0 0 5px var(--destello)) drop-shadow(0 0 2px var(--destello)); }
+#codigoInput { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; -webkit-user-select: text; user-select: text; }
+.cartel:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+
+.jugador { display: flex; align-items: center; gap: 18px; text-align: left; }
+.jugador.derecha { justify-content: flex-end; text-align: right; }
+.jugador img { height: min(16vh, 122px); }
+.jugador h2 { font-size: 38px; line-height: 1.2; }
+.jugador p, .bando p { font-size: 18px; font-weight: 700; }
+.ausente { opacity: 0.45; }
+#salaNota { font-size: 16px; font-weight: 600; }
+.bando { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 8px 0; }
+.bando img { height: min(19vh, 160px); }
+.bando h3 { font-size: 38px; line-height: 1.2; }
+#codigo { justify-content: flex-start; }
+#sala, #maquina { min-height: calc(100vh - 84px); min-height: calc(100svh - 84px); }
+#sala header, #maquina header { margin-bottom: auto; }
+#salaNota, #btnEmpezar { margin-bottom: auto; }
+#formCodigo { display: flex; flex-direction: column; gap: 14px; }
+#niveles { display: flex; flex-direction: column; gap: 10px; }
+#niveles button { display: flex; align-items: center; justify-content: space-between; min-height: 76px; padding: 4px 18px; border: 4px solid #1a3a78; border-radius: 16px; background: #1a3a78; color: #fff; font-size: 24px; }
+#niveles button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
+#niveles span { display: flex; gap: 4px; }
+#niveles img { height: 52px; }
+body.inicio #guia { width: min(calc(100% - 24px), 520px); padding-bottom: 24px; margin-bottom: 0; }
 #btnSala { margin-bottom: 14px; }

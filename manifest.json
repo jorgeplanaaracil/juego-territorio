@@ -1,11 +1,11 @@
 {
-  "name": "Juego de Territorio",
-  "short_name": "Territorio",
-  "description": "Juego multiplayer de territorio con Firebase",
+  "name": "Xelvanos vs Tuejanos",
+  "short_name": "Xelvanos",
+  "description": "Juego de estrategia por turnos: conquista el tablero con tu castillo",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f4f5fa",
-  "theme_color": "#f4f5fa",
+  "background_color": "#234a96",
+  "theme_color": "#a83232",
   "icons": [
     {
       "src": "icon-192.png",

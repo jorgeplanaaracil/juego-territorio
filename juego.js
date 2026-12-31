@@ -12,7 +12,8 @@ window.ahora = window.ahora || Date.now;
 
 let modo = null;         // null, "online" o "maquina"
 let fase = "sala";       // "sala" o "juego"
-let yo = 1;              // 1 = Jugador A (Azul), 2 = Jugador B (Rojo)
+let yo = 1;              // 1 = Jugador A (Xelvanos, rojo), 2 = Jugador B (Tuejanos, azul)
+const BANDO = { 1: "Xelvanos", 2: "Tuejanos" };
 let S = null;            // partida (ver nuevaPartida en reglas.js)
 let nivel = "normal";    // dificultad de la máquina
 let jugadores = {};      // online: { A: { id, online }, B: ... }
@@ -87,7 +88,7 @@ function pintar(opciones = {}) {
   pintarNiebla("nieblaMia", cubiertas.mia, false);
   pintarNiebla("nieblaRival", cubiertas.rival, true);
 
-  [["azulTexto", "Azul", 1], ["neutrasTexto", "Libres", 0], ["rojoTexto", "Rojo", 2]].forEach(([id, n, k]) => {
+  [["xelvaTexto", BANDO[1], 1], ["neutrasTexto", "Libres", 0], ["tuejarTexto", BANDO[2], 2]].forEach(([id, n, k]) => {
     $(id).innerText = cuenta[k];
     $(id).style.flexGrow = cuenta[k];
     $(id).classList.toggle("vacio", cuenta[k] === 0);
@@ -102,7 +103,7 @@ function pintar(opciones = {}) {
     const esta = partida;
     setTimeout(() => { if (esta === partida) mostrarFinal(cuenta[1], cuenta[2]); }, 900); // deja ver la última jugada
   }
-  document.body.className = jugando && !S.fin ? "turno-" + S.turno : "";
+  document.body.className = !jugando ? "inicio" : S.fin ? "" : "turno-" + S.turno;
 
   pintarSala();
   if (!S.mecanicas) return;
@@ -534,9 +535,10 @@ async function vaciarCola() {
   }
 }
 
+// Conecta las salas de online.js con el juego
 window.juego = {
   // Contenido inicial de una sala
-  salaNueva: () => ({ n: 1, ...paquete(nuevaPartida("clasico", false), "sala", { t: "sala" }, window.ahora()) }),
+  salaNueva: () => ({ n: 1, ...paquete(partidaElegida(), "sala", { t: "sala" }, window.ahora()) }),
 
   entrar(letra) {
     modo = "online";
@@ -551,7 +553,11 @@ window.juego = {
     if (modo !== "online" || !sala.estado) return;
     ultimaSala = sala;
     jugadores = sala.jugadores || {};
-    if (n === -1) return cargar(sala);
+    if (n === -1) {
+      cargar(sala);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas);
+      return;
+    }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
       cola.push(sala);
       vaciarCola();
@@ -561,8 +567,9 @@ window.juego = {
   },
 
   perderAsiento() {
+    pantalla = "portada";
     salir();
-    $("statusTexto").innerText = "Otra persona ha ocupado tu sitio en la sala";
+    avisar("Otra persona ha ocupado tu sitio en la sala.");
   },
 
   salir
@@ -570,10 +577,6 @@ window.juego = {
 
 // Deja la página como antes de entrar en una partida
 function salir() {
-  if (modo === "maquina") {
-    $("roomTexto").innerText = "Sala: -";
-    $("playerTexto").innerText = "Jugador: -";
-  }
   partida++;
   modo = null;
   fase = "sala";
@@ -604,8 +607,7 @@ function prepararPantalla(otroTablero) {
 }
 
 function saludar() {
-  const color = yo === 1 ? "azul" : "rojo";
-  decir(`Eres ${color}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
+  decir(`Llevas a los ${BANDO[yo]}, en ${yo === 1 ? "rojo" : "azul"}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
 }
 
 // Partida o sala nueva. Online solo la prepara el Jugador A y les llega a los dos
@@ -624,48 +626,6 @@ function poner(estado, faseNueva) {
 }
 
 const puedoPreparar = () => modo !== null && yo === 1;
-const elegirPartida = (modelo, mecanicas) => {
-  if (puedoPreparar() && fase === "sala") poner(nuevaPartida(modelo, mecanicas), "sala");
-};
-
-// ---------------- SALA ----------------
-function pintarSala() {
-  if (!S) return;
-  const enSala = fase === "sala";
-  const rival = jugadores[yo === 1 ? "B" : "A"];
-  const hayRival = modo === "maquina" || Boolean(rival?.id && rival.online);
-  const conAgua = S.modelo === "muros";
-
-  $("sala").hidden = !enSala;
-  $("cabecera").hidden = enSala;
-  $("opciones").hidden = !(enSala && puedoPreparar());
-  $("niveles").hidden = modo !== "maquina";
-  $("otraAgua").hidden = !conAgua;
-  const marcar = (id, si) => $(id).setAttribute("aria-pressed", si);
-  marcar("modeloClasico", !conAgua);
-  marcar("modeloAgua", conAgua);
-  marcar("sinMecanicas", !S.mecanicas);
-  marcar("conMecanicas", S.mecanicas);
-  document.querySelectorAll("#niveles button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
-
-  $("btnIniciar").disabled = !hayRival;
-  $("btnIniciar").innerText = hayRival ? "Iniciar partida" : "Esperando a otro jugador…";
-  $("mecanicas").hidden = enSala || !S.mecanicas;
-  $("btnSala").hidden = enSala || !puedoPreparar();
-  $("guia").hidden = modo === null || !S.mecanicas;
-  $("guiaNota").innerText = enSala || S.fin ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
-  $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
-
-  let texto = "";
-  if (modo === "online") {
-    const otro = yo === 1 ? "B" : "A";
-    if (!rival?.id) texto = `⏳ Esperando a Jugador ${otro}…`;
-    else if (!rival.online) texto = "⚠️ El rival se ha desconectado";
-    else if (enSala && yo === 1) texto = "✓ Los dos estáis en la sala";
-    else if (enSala) texto = `⏳ El Jugador A prepara la partida: tablero ${conAgua ? "con agua" : "clásico"}, ${S.mecanicas ? "con" : "sin"} mecánicas`;
-  }
-  if (modo !== null) $("statusTexto").innerText = texto;
-}
 
 // ---------------- RELOJ ----------------
 const tiempoRestante = () => (modo === "online" ? turnStart + segundosTurno() * 1000 - window.ahora() : restante);
@@ -745,25 +705,25 @@ function construirCastillo() {
   return ms + 500;
 }
 
-function mostrarFinal(azul, rojo) {
-  const ganador = azul > rojo ? 1 : rojo > azul ? 2 : 0;
-  const dif = Math.abs(azul - rojo);
+function mostrarFinal(xelva, tuejar) {
+  const ganador = xelva > tuejar ? 1 : tuejar > xelva ? 2 : 0;
+  const dif = Math.abs(xelva - tuejar);
   const gano = ganador === yo;
   const rival = modo === "maquina" ? "la máquina" : "el rival";
-  $("final").className = ["empate", "azul", "rojo"][ganador];
+  $("final").className = ["empate", "xelva", "tuejar"][ganador];
   $("finalDibujo").innerHTML = castilloFinal(ganador);
   const titulo = !ganador ? "¡Empate!" : gano ? "¡Has ganado!" : `Gana ${rival}`;
   $("finalTitulo").innerText = titulo;
   $("finalTexto").innerText = !ganador ? "Los dos castillos han acabado igual de grandes."
-    : gano ? `Tu castillo tiene ${plural(dif)} más.` : `Su castillo tiene ${plural(dif)} más que el tuyo.`;
+    : `Los ${BANDO[ganador]} tienen ${plural(dif)} más.`;
   // Online, la siguiente partida la empieza el Jugador A
   $("otraVez").hidden = yo !== 1;
   $("finalEspera").hidden = yo === 1;
-  $("finalAzul").innerText = azul;
-  $("finalRojo").innerText = rojo;
-  $("finalAzul").style.flexGrow = azul;
-  $("finalRojo").style.flexGrow = rojo;
-  decir(`${titulo} ${Math.max(azul, rojo)} a ${Math.min(azul, rojo)}.`);
+  $("finalXelva").innerText = xelva;
+  $("finalTuejar").innerText = tuejar;
+  $("finalXelva").style.flexGrow = xelva;
+  $("finalTuejar").style.flexGrow = tuejar;
+  decir(`${titulo} ${Math.max(xelva, tuejar)} a ${Math.min(xelva, tuejar)}.`);
   $("confeti").innerHTML = "";
   $("final").showModal();
   const tarda = construirCastillo();
@@ -807,30 +767,5 @@ $("bPasar").addEventListener("click", () => {
   relojEnMarcha = true;
   terminarTurno();
 });
-
-$("btnMaquina").addEventListener("click", () => {
-  if (modo === "maquina") return;
-  window.online?.salir().catch(console.error); // si estaba en una sala, deja su sitio libre
-  salir();
-  modo = "maquina";
-  $("roomTexto").innerText = "Contra la máquina";
-  $("playerTexto").innerText = "Juegas con Azul";
-  pintar();
-});
-document.querySelectorAll("#niveles button").forEach((b) => b.addEventListener("click", () => {
-  nivel = b.dataset.nivel;
-  pintarSala();
-}));
-$("modeloClasico").addEventListener("click", () => elegirPartida("clasico", S.mecanicas));
-$("modeloAgua").addEventListener("click", () => { if (S.modelo !== "muros") elegirPartida("muros", S.mecanicas); });
-$("otraAgua").addEventListener("click", () => elegirPartida("muros", S.mecanicas));
-// Cambiar las reglas no cambia el tablero que ya se ve
-[["sinMecanicas", false], ["conMecanicas", true]].forEach(([id, si]) => $(id).addEventListener("click", () => {
-  if (puedoPreparar() && fase === "sala" && S.mecanicas !== si) poner({ ...copiar(S), mecanicas: si }, "sala");
-}));
-$("btnIniciar").addEventListener("click", () => {
-  if (puedoPreparar() && fase === "sala") poner(copiar(S), "juego");
-});
-$("btnSala").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas), "sala"); });
 
 S = nuevaPartida("clasico", false);

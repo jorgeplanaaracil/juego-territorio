@@ -3,10 +3,10 @@
 // continua. Todo se dibuja en un solo SVG con casillas de 40 x 40.
 const Z = 40;
 const GROSOR = 9;
-const TRAZO = { 1: "#0a1f47", 2: "#4a0c0c" };
-const CLARO = { 1: "#6c9df2", 2: "#f28585" };
-const OSCURO = { 1: "#4576cf", 2: "#cf5e5e" };
-const PALIDO = { 1: "#dbe7fd", 2: "#fde0e0" };
+const TRAZO = { 1: "#4a0c0c", 2: "#0a1f47" };
+const CLARO = { 1: "#f28585", 2: "#6c9df2" };
+const OSCURO = { 1: "#cf5e5e", 2: "#4576cf" };
+const PALIDO = { 1: "#fde0e0", 2: "#dbe7fd" };
 const PIEDRA = "#6b7080";
 const MADERA = "#d9a066";
 const MADERA_OSCURA = "#7a4a21";
