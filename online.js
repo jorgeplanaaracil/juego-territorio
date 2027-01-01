@@ -27,6 +27,13 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
+// Cuántos asientos tiene una sala: depende de para cuántos jugadores sea
+function letrasDe(sala) {
+  let cuantos = 2;
+  try { cuantos = JSON.parse(sala.estado).orden?.length || 2; } catch { /* sala sin partida */ }
+  return ["A", "B", "C", "D"].slice(0, cuantos);
+}
+
 // Un asiento desconectado queda libre para otra persona pasado este tiempo
 const ASIENTO_CADUCA_MS = 5 * 60000;
 // Una sala sin nadie durante este tiempo se da por terminada y su código se reutiliza
@@ -72,15 +79,14 @@ misIds = [miId, ...misIds.filter((id) => id !== miId)].slice(0, 20);
 guardar("localStorage", "territorio-ids", JSON.stringify(misIds));
 
 // -------------------- ASIENTOS --------------------
-// jugadores: { A: { id, online, visto }, B: { ... } }
+// jugadores: { A: { id, online, visto }, B: { ... } }, y C y D si son más de dos
 function asientoLibre(asiento) {
   if (!asiento || !asiento.id) return true;
   return !asiento.online && window.ahora() - (asiento.visto || 0) > ASIENTO_CADUCA_MS;
 }
 
 // El asiento que ya era mío, aunque haya cerrado la página
-function miAsiento(jugadores) {
-  const letras = ["A", "B"];
+function miAsiento(jugadores, letras) {
   return letras.find((l) => jugadores[l]?.id === miId) ||
     letras.find((l) => jugadores[l] && !jugadores[l].online && misIds.includes(jugadores[l].id)) ||
     null;
@@ -88,12 +94,12 @@ function miAsiento(jugadores) {
 
 // Quien entra ocupa primero el B: quien ha creado la sala puede estar un rato fuera
 // mandando el código y no debe perder el suyo
-const elegirAsiento = (jugadores) =>
-  miAsiento(jugadores) || ["B", "A"].find((l) => asientoLibre(jugadores[l])) || null;
+const elegirAsiento = (jugadores, letras) =>
+  miAsiento(jugadores, letras) || [...letras.slice(1), "A"].find((l) => asientoLibre(jugadores[l])) || null;
 
 function salaTerminada(sala) {
   if (!sala || !sala.estado) return true;
-  return ["A", "B"].every((l) => {
+  return letrasDe(sala).every((l) => {
     const a = sala.jugadores?.[l];
     return !a?.id || (!a.online && window.ahora() - (a.visto || 0) > SALA_CADUCA_MS);
   });
@@ -161,9 +167,10 @@ async function entrar(code, soloMio = false) {
     // null puede ser solo que aún no ha llegado del servidor: se devuelve tal cual para que lo compruebe
     if (!sala) return sala;
     const jugadores = sala.jugadores || {};
-    asiento = miAsiento(jugadores);
+    const letras = letrasDe(sala);
+    asiento = miAsiento(jugadores, letras);
     if (!asiento && (soloMio || salaTerminada(sala))) return;
-    asiento = asiento || elegirAsiento(jugadores);
+    asiento = asiento || elegirAsiento(jugadores, letras);
     if (!asiento) {
       fallo = "llena";
       return;

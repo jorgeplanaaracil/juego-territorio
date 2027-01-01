@@ -14,23 +14,34 @@ const TIEMPO_PENSAR_MS = 500;
 const PESOS = { zapadores: 0.7, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3, madera: 2.5 };
 
 function valorar(S, j) {
+  // Con varios rivales, quitarle una casilla a uno vale menos que ganarla, porque los demás siguen igual
+  const orden = bandos(S), pesoRival = 1 / (orden.length - 1);
   let nota = 0, dif = 0, libres = 0;
-  const dist = { 1: Array(size * size).fill(99), 2: Array(size * size).fill(99) };
-  const cola = { 1: [], 2: [] };
+  const suma = porBando(orden, () => 0);
+  // Distancias: la mía y la del rival que esté más cerca
+  const dist = { mia: Array(size * size).fill(99), rival: Array(size * size).fill(99) };
+  const cola = { mia: [], rival: [] };
+  const tocaRival = (x, y, c) => DIRS.some(([dx, dy]) => S.g[x + dx]?.[y + dy] !== undefined && esRival(S.g[x + dx][y + dy], c));
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       const c = S.g[x][y];
       if (c === 0) libres++;
-      if (c !== 1 && c !== 2) continue;
-      dif += c === j ? 1 : -1;
-      dist[c][clave(x, y)] = 0;
-      cola[c].push([x, y]);
-      if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.torreon;
-      if (toca(S.g, x, y, 3 - c) && !protegida(S, x, y)) nota += c === j ? -0.45 : 0.25;
+      if (c === 0 || c === MURO) continue;
+      const signo = c === j ? 1 : -pesoRival, lado = c === j ? "mia" : "rival";
+      dif += signo;
+      suma[c]++;
+      dist[lado][clave(x, y)] = 0;
+      cola[lado].push([x, y]);
+      const frontera = tocaRival(x, y, c);
+      if (S.h[x][y] === 2 && frontera) nota += signo * PESOS.torreon;
+      if (frontera && !protegida(S, x, y)) nota += c === j ? -0.45 : toca(S.g, x, y, j) ? 0.25 : 0;
     }
   }
-  if (libres === 0) return dif * 10 + Math.sign(dif) * 1000;
-  for (const k of [1, 2]) {
+  if (libres === 0) {
+    const ventaja = suma[j] - Math.max(...orden.filter((k) => k !== j).map((k) => suma[k]));
+    return ventaja * 10 + Math.sign(ventaja) * 1000;
+  }
+  for (const k of ["mia", "rival"]) {
     for (let i = 0; i < cola[k].length; i++) {
       const [x, y] = cola[k][i];
       for (const [dx, dy] of DIRS) {
@@ -40,10 +51,12 @@ function valorar(S, j) {
         cola[k].push([a, b]);
       }
     }
-    const signo = k === j ? 1 : -1;
+  }
+  for (const k of orden) {
+    const signo = k === j ? 1 : -pesoRival;
     const cebo = S.caballos[k];
     if (cebo && S.g[cebo.x][cebo.y] === k) {
-      nota += signo * PESOS.caballo * (toca(S.g, cebo.x, cebo.y, 3 - k) && !protegida(S, cebo.x, cebo.y) ? 1 : 0.15);
+      nota += signo * PESOS.caballo * (tocaRival(cebo.x, cebo.y, k) && !protegida(S, cebo.x, cebo.y) ? 1 : 0.15);
     }
     const d = S.diag[k];
     if (d) {
@@ -57,18 +70,18 @@ function valorar(S, j) {
   }
   for (let i = 0; i < size * size; i++) {
     if (S.g[Math.floor(i / size)][i % size] !== 0) continue;
-    nota += 0.6 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0);
+    nota += 0.6 * (Math.sign(dist.rival[i] - dist.mia[i]) || 0);
   }
   // La cima vale por la ladera que arrastra: interesa tenerla o, al menos, estar más cerca
   for (const m of S.cimas || []) {
     const c = S.g[m.x][m.y], i = clave(m.x, m.y);
-    nota += PESOS.cima * (c === j ? 1 : c === 3 - j ? -1 : 0.5 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0));
+    nota += PESOS.cima * (c === j ? 1 : c !== 0 ? -pesoRival : 0.5 * (Math.sign(dist.rival[i] - dist.mia[i]) || 0));
   }
   // Un bosque entero abarata los puentes; a medias, ya es un paso
   for (const b of S.bosques || []) {
-    for (const k of [1, 2]) {
+    for (const k of orden) {
       const suyas = b.filter(([x, y]) => S.g[x][y] === k).length;
-      nota += (k === j ? 1 : -1) * (suyas === b.length ? PESOS.madera : 0.3 * suyas);
+      nota += (k === j ? 1 : -pesoRival) * (suyas === b.length ? PESOS.madera : 0.3 * suyas);
     }
   }
   return nota + dif;
@@ -110,7 +123,7 @@ function buscarPlanes(S, ancho, limite = Infinity) {
       if (nodo.V.fin || (nodo.plan.length > 0 && performance.now() > limite)) continue;
       for (const a of jugadas(nodo.V)) {
         // El caballo solo le interesa donde el rival puede picar
-        if (a.t === "caballo" && !(toca(nodo.V.g, a.x, a.y, 3 - j) && !protegida(nodo.V, a.x, a.y))) continue;
+        if (a.t === "caballo" && !(DIRS.some(([dx, dy]) => esRival(nodo.V.g[a.x + dx]?.[a.y + dy] ?? 0, j)) && !protegida(nodo.V, a.x, a.y))) continue;
         const V = imaginar(nodo.V, a, j);
         const extra = nodo.extra + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "niebla" ? PESOS.niebla : 0);
         const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorar(V, j) + extra + Math.random() * 0.1 };
@@ -152,7 +165,7 @@ function pensar(S, nivel) {
   let mejorNota = -Infinity;
   for (const candidato of planes.slice(0, respuesta)) {
     const C = copiar(candidato.V);
-    Object.assign(C, { turno: 3 - j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
+    Object.assign(C, { turno: siguiente(C), mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
     const replica = C.fin ? null : buscarPlanes(C, 1)[0];
     const nota = valorar(replica ? replica.V : C, j) + candidato.nota * 0.3;
     if (nota > mejorNota) {

@@ -12,11 +12,18 @@ window.ahora = window.ahora || Date.now;
 
 let modo = null;         // null, "online" o "maquina"
 let fase = "sala";       // "sala" o "juego"
-let yo = 1;              // 1 = Jugador A (Xelvanos, rojo), 2 = Jugador B (Tuejanos, azul)
-const BANDO = { 1: "Xelvanos", 2: "Tuejanos" };
+let yo = 1;              // 1 = Jugador A (Xelvanos, rojo), 2 = B (Tuejanos, azul), 4 = C (Calles, verde), 5 = D (Titaguas, amarillo)
+const BANDO = { 1: "Xelvanos", 2: "Tuejanos", 4: "de Calles", 5: "de Titaguas" };
+const PUEBLO = { 1: "Xelva", 2: "Tuéjar", 4: "Calles", 5: "Titaguas" };
+const COLOR = { 1: "rojo", 2: "azul", 4: "verde", 5: "amarillo" };
+const ASIENTOS = { 1: "A", 2: "B", 4: "C", 5: "D" };
+const TRAMO = { 1: "xelva", 2: "tuejar", 4: "calles", 5: "titaguas" }; // su nombre en la página
+const somosVarios = () => bandos(S).length > 2;
+const delPueblo = (j) => `de ${PUEBLO[j]}`;
 let S = null;            // partida (ver nuevaPartida en reglas.js)
 let nivel = "normal";    // dificultad de la máquina
 let jugadores = {};      // online: { A: { id, online }, B: ... }
+const conectadoEn = (j) => Boolean(jugadores[ASIENTOS[j]]?.id && jugadores[ASIENTOS[j]].online);
 
 let herramienta = null;  // null, "torreon", "puente", "zapadores", "caballo" o "niebla"
 let apuntando = null;    // { x, y, tipo, destinos }
@@ -69,7 +76,7 @@ function pintar(opciones = {}) {
   const V = vistaDe(S, yo); // nunca enseña lo que esconde el rival
   const cambiadas = [];
   let robo = false;
-  const cuenta = [0, 0, 0, 0];
+  const cuenta = [0, 0, 0, 0, 0, 0];
   const marcadas = apuntando ? apuntando.destinos
     : herramienta === "puente" && esMiMomento() ? destinosPuente(V).map((a) => [a.x, a.y]) : [];
 
@@ -99,20 +106,22 @@ function pintar(opciones = {}) {
   pintarNiebla("nieblaMia", cubiertas.mia, false);
   pintarNiebla("nieblaRival", cubiertas.rival, true);
 
-  [["xelvaTexto", BANDO[1], 1], ["neutrasTexto", "Libres", 0], ["tuejarTexto", BANDO[2], 2]].forEach(([id, n, k]) => {
+  [[0, "neutrasTexto", "Libres"], ...Object.keys(TRAMO).map((k) => [+k, `${TRAMO[k]}Texto`, somosVarios() ? PUEBLO[k] : BANDO[k]])].forEach(([k, id, n]) => {
+    $(id).hidden = k !== 0 && !bandos(S).includes(k);
     $(id).innerText = cuenta[k];
     $(id).style.flexGrow = cuenta[k];
     $(id).classList.toggle("vacio", cuenta[k] === 0);
     $(id).setAttribute("aria-label", `${n}: ${cuenta[k]}`);
   });
+  $("barra").classList.toggle("varios", somosVarios());
   const jugando = fase === "juego";
-  $("turnoTexto").innerText = S.fin ? "Fin" : S.turno === yo ? "Tu turno" : modo === "maquina" ? "Turno de la máquina" : "Turno del rival";
+  $("turnoTexto").innerText = S.fin ? "Fin" : S.turno === yo ? "Tu turno" : somosVarios() ? `Turno ${delPueblo(S.turno)}` : modo === "maquina" ? "Turno de la máquina" : "Turno del rival";
   $("movimientosTexto").innerText = S.fin ? "" : `${num(S.mov)} mov.`;
   pintarReloj();
   if (jugando && S.fin && !finalAvisado) {
     finalAvisado = true;
     const esta = partida;
-    setTimeout(() => { if (esta === partida) mostrarFinal(cuenta[1], cuenta[2]); }, 900); // deja ver la última jugada
+    setTimeout(() => { if (esta === partida) mostrarFinal(cuenta); }, 900); // deja ver la última jugada
   }
   document.body.className = !jugando ? "inicio" : S.fin ? "" : "turno-" + S.turno;
 
@@ -167,7 +176,7 @@ function pulsar(x, y) {
     if (posibles.length === 0) return decir("Elige una de las casillas marcadas.");
     herramienta = null;
     // Si se llega desde varios sitios, mejor por encima del rival que por encima del agua
-    const sobreRival = (a) => V.g[(a.x + a.desde[0]) / 2][(a.y + a.desde[1]) / 2] === 3 - yo;
+    const sobreRival = (a) => esRival(V.g[(a.x + a.desde[0]) / 2][(a.y + a.desde[1]) / 2], yo);
     return mover(posibles.find(sobreRival) || posibles[0]);
   }
   if (herramienta === "caballo") {
@@ -195,7 +204,7 @@ function pulsar(x, y) {
     return decir(puedeSubir(V.g, x, y, yo) ? "Subir a la cima cuesta 3 movimientos: no te llegan." : "Para subir a la cima necesitas una casilla de su ladera.");
   }
   if (c === MURO) return decir(S.mecanicas ? "Es agua: solo se cruza con un puente." : "Es agua: no se puede ocupar.");
-  if (c === 3 - yo && toca(V.g, x, y, yo)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
+  if (esRival(c, yo) && toca(V.g, x, y, yo)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
   decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
 }
 
@@ -381,6 +390,9 @@ function destello([x, y]) {
   c.classList.add("impacto");
 }
 
+// Si un rival choca con algo escondido de otro, los demás siguen sin saber qué hay ahí
+const meIncumbe = (quien, r) => !somosVarios() || quien === yo || r.contra === yo;
+
 // Anima una jugada ya hecha en S. Devuelve false si mientras tanto se corta la partida
 async function animarJugada(quien, a, r) {
   const esta = partida;
@@ -409,7 +421,7 @@ async function animarJugada(quien, a, r) {
     ocupado = antes;
   }
   pintar();
-  if (r.descubierta) levantarNiebla(r.descubierta);
+  if (r.descubierta && meIncumbe(quien, r)) levantarNiebla(r.descubierta);
   return true;
 }
 
@@ -482,7 +494,7 @@ function empiezaTurno(r, aviso = "") {
   restante = segundosTurno() * 1000;
   if (modo === "maquina") ocupado = S.turno !== yo && !S.fin;
   pintar();
-  if (r.descubierta) levantarNiebla(r.descubierta);
+  if (r.descubierta && meIncumbe(S.turno, r)) levantarNiebla(r.descubierta);
   mapaDelTurno();
   if (S.fin) return;
   const casillas = r.caballo ? plural(r.caballo.casillas.length + 1) : "";
@@ -491,6 +503,11 @@ function empiezaTurno(r, aviso = "") {
       : r.apagada ? "Tu niebla se ha disipado."
       : r.descubierta ? "Tus zapadores han chocado con castillo rival escondido."
       : r.crecida ? "Tus zapadores avanzan." : aviso);
+  } else if (somosVarios()) {
+    const el = PUEBLO[S.turno];
+    decir(r.caballo ? (r.caballo.contra === yo ? `¡Era un caballo de Troya ${delPueblo(S.turno)}! Pierdes ${casillas}.` : `¡Caballo de Troya! ${el} le quita ${casillas} a ${PUEBLO[r.caballo.contra]}.`)
+      : r.apagada ? `La niebla ${delPueblo(S.turno)} se ha disipado.`
+      : r.descubierta && r.contra === yo ? `Los zapadores ${delPueblo(S.turno)} han chocado con tu castillo escondido.` : aviso);
   } else {
     decir(r.caballo ? `¡Era un caballo de Troya! Pierdes ${casillas}.`
       : r.apagada ? "La niebla del rival se ha disipado."
@@ -499,17 +516,20 @@ function empiezaTurno(r, aviso = "") {
 }
 
 // Lo que se cuenta de una jugada del rival, sin revelar lo que no se ve
-function contarJugada(a, r) {
-  const quien = modo === "maquina" ? "La máquina" : "El rival";
+function contarJugada(j, a, r) {
+  const ajeno = somosVarios() && r.contra && r.contra !== yo; // entre otros dos
+  const castillo = ajeno ? `el castillo ${delPueblo(r.contra)}` : "tu castillo";
+  const quien = somosVarios() ? PUEBLO[j] : modo === "maquina" ? "La máquina" : "El rival";
   const [x, y] = r.camino ? r.camino[r.camino.length - 1] : [a.x, a.y];
+  if (r.descubierta && ajeno) return `${quien} ha perdido un movimiento.`;
   if (r.descubierta) return `${quien} ha chocado con tu castillo escondido y ha descubierto esa casilla.`;
-  if (r.fallida) return `${quien} ataca, pero tu castillo aguanta.`;
+  if (r.fallida) return `${quien} ataca, pero ${castillo} aguanta.`;
   if (a.t === "niebla") return `${quien} levanta una niebla. No verás lo que haga dentro.`;
   const velo = vistaDe(S, yo).velo[x][y];
   if (velo) return velo === 1 ? `${quien} ha hecho algo dentro de la niebla…` : `${quien} ha hecho algo a escondidas…`;
   if (a.t === "conquistar" && a.c < COSTE.conquistar) return `¡Emboscada! ${quien} sale del bosque y abre brecha.`;
   return {
-    expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
+    expandir: "", conquistar: `${quien} abre brecha en ${castillo}.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
     torreon: `${quien} levanta un torreón.`, puente: `¡${quien} tiende un puente!`,
     colono: `${quien} funda una aldea.`, caballo: `${quien} ha hecho algo a escondidas…`
   }[a.t];
@@ -525,20 +545,21 @@ async function turnoMaquina() {
   };
   let plan = [];
   while (!S.fin && S.mov >= 1) {
-    if (!await sigue(700)) return;
+    if (!await sigue(somosVarios() ? 450 : 700)) return;
     if (plan.length === 0) plan = pensar(S, nivel);
     const a = plan.shift();
     if (!a) break;
     // Lo que descubre o rellena una jugada puede cambiar el resto del plan
-    const vale = jugadas(vistaDe(S, 3 - yo)).some((b) => b.t === a.t && b.x === a.x && b.y === a.y &&
+    const vale = jugadas(vistaDe(S, S.turno)).some((b) => b.t === a.t && b.x === a.x && b.y === a.y &&
       b.dx === a.dx && b.dy === a.dy && String(b.desde) === String(a.desde));
     if (!vale) {
       plan = [];
       continue;
     }
+    const quien = S.turno;
     const r = await ejecutar(a);
     if (r.anulada) return;
-    decir(avisoMadera() || contarJugada(a, r));
+    decir(avisoMadera() || contarJugada(quien, a, r));
     if (r.descubierta || r.fallida) plan = [];
   }
   if (S.fin) {
@@ -602,7 +623,7 @@ async function aplicar(sala) {
     return;
   }
   S = nueva;
-  if (await animarJugada(evento.quien, evento.a, evento.r) && evento.quien !== yo && !S.fin) decir(avisoMadera() || contarJugada(evento.a, evento.r));
+  if (await animarJugada(evento.quien, evento.a, evento.r) && evento.quien !== yo && !S.fin) decir(avisoMadera() || contarJugada(evento.quien, evento.a, evento.r));
 }
 
 async function vaciarCola() {
@@ -630,7 +651,7 @@ window.juego = {
 
   entrar(letra) {
     modo = "online";
-    yo = letra === "A" ? 1 : 2;
+    yo = +Object.keys(ASIENTOS).find((j) => ASIENTOS[j] === letra);
     n = -1;
     S = ultimaSala = null;
     cola.length = 0;
@@ -643,7 +664,7 @@ window.juego = {
     jugadores = sala.jugadores || {};
     if (n === -1) {
       cargar(sala);
-      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, S.g.length > 10, S.bosques?.length > 0);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, somosVarios() ? undefined : S.g.length > 10, S.bosques?.length > 0, bandos(S).length);
       return;
     }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
@@ -691,7 +712,7 @@ function prepararPantalla(otroTablero) {
   relojEnMarcha = false;
   teniaMadera = tieneMadera(S, yo);
   $("obra").innerHTML = "";
-  if (otroTablero || cambiaLado) $("agua").innerHTML = dibujarAgua(S.g);
+  if (otroTablero || cambiaLado) $("agua").innerHTML = dibujarAgua(S.g, S.isla);
   // En las casillas en alto, el sitio donde se toca sube con el dibujo
   celdas.forEach((c, i) => { c.style.marginTop = `${-altoDe(S, Math.floor(i / size), i % size) * 100 / Z}%`; });
   celdas.forEach((c) => c.classList.remove("impacto"));
@@ -701,7 +722,7 @@ function prepararPantalla(otroTablero) {
 }
 
 function saludar() {
-  decir(`Llevas a los ${BANDO[yo]}, en ${yo === 1 ? "rojo" : "azul"}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
+  decir(`Llevas a los ${BANDO[yo]}, en ${COLOR[yo]}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
 }
 
 // Partida o sala nueva. Online solo la prepara el Jugador A y les llega a los dos
@@ -732,6 +753,10 @@ function pintarReloj() {
   $("tiempoTexto").classList.toggle("prisa", seVe && S.turno === yo && seg <= 5);
 }
 
+// Con varios jugadores no se espera todo el turno de quien se ha desconectado
+const AUSENTE_MS = 5000;
+const seHaIdo = (j) => somosVarios() && !conectadoEn(j);
+
 let ultimoTic = performance.now();
 setInterval(() => {
   const ahora = performance.now();
@@ -745,7 +770,7 @@ setInterval(() => {
     if (restante === 0 && esMiMomento()) {
       terminarTurno("Se acabó el tiempo.");
     }
-  } else if (!ocupado && cola.length === 0 && tiempoRestante() <= (S.turno === yo ? 0 : -MARGEN_RIVAL_MS)) {
+  } else if (!ocupado && cola.length === 0 && tiempoRestante() <= (S.turno === yo ? 0 : seHaIdo(S.turno) ? segundosTurno() * 1000 - AUSENTE_MS : -MARGEN_RIVAL_MS)) {
     terminarTurno(S.turno === yo ? "Se acabó el tiempo." : "");
   }
   pintarReloj();
@@ -753,15 +778,16 @@ setInterval(() => {
 
 // ---------------- FINAL ----------------
 // Castillo del ganador con su corona; en empate, los dos juntos
-function castilloFinal(ganador) {
-  const fila = ganador ? [ganador, ganador, ganador] : [1, 1, 2, 2];
+function castilloFinal(primeros) {
+  const ganador = primeros.length === 1 ? primeros[0] : 0;
+  const fila = ganador ? [ganador, ganador, ganador] : primeros.flatMap((c) => [c, c]);
   const V = {
     g: [fila, fila], h: [fila.map((_, y) => (ganador && y === 1 ? 2 : 1)), fila.map(() => 1)],
-    niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, puentes: [], rastro: []
+    niebla: {}, diag: {}, puentes: [], rastro: []
   };
   const coronar = (x, y, c, e) => `<g class="puesta"><g transform="translate(${x} ${y}) scale(${e})"><g class="reluce">${corona(c)}</g></g></g>`;
   return svgCastillos(2, fila.length, dibujarCastillos(V) +
-    (ganador ? coronar(60, 17, ganador, 1.5) : coronar(40, 38, 1, 1.25) + coronar(120, 38, 2, 1.25)));
+    (ganador ? coronar(60, 17, ganador, 1.5) : primeros.map((c, i) => coronar(40 + 80 * i, 38, c, 1.25)).join("")));
 }
 
 // Levanta el castillo pieza a pieza, dando la vuelta a la muralla, y al final
@@ -798,25 +824,31 @@ function construirCastillo() {
   return ms + 500;
 }
 
-function mostrarFinal(xelva, tuejar) {
-  const ganador = xelva > tuejar ? 1 : tuejar > xelva ? 2 : 0;
-  const dif = Math.abs(xelva - tuejar);
+function mostrarFinal(cuenta) {
+  const orden = bandos(S), varios = somosVarios();
+  const puestos = orden.map((j) => cuenta[j]).sort((a, b) => b - a);
+  const primeros = orden.filter((j) => cuenta[j] === puestos[0]);
+  const ganador = primeros.length === 1 ? primeros[0] : 0;
+  const dif = puestos[0] - puestos[1];
   const gano = ganador === yo;
-  const rival = modo === "maquina" ? "la máquina" : "el rival";
-  $("final").className = ["empate", "xelva", "tuejar"][ganador];
-  $("finalDibujo").innerHTML = castilloFinal(ganador);
+  const rival = varios ? PUEBLO[ganador] : modo === "maquina" ? "la máquina" : "el rival";
+  $("final").className = ganador ? TRAMO[ganador] : "empate";
+  $("finalDibujo").innerHTML = castilloFinal(primeros);
   const titulo = !ganador ? "¡Empate!" : gano ? "¡Has ganado!" : `Gana ${rival}`;
   $("finalTitulo").innerText = titulo;
-  $("finalTexto").innerText = !ganador ? "Los dos castillos han acabado igual de grandes."
+  $("finalTexto").innerText = !ganador ? (varios ? `${primeros.map((j) => PUEBLO[j]).join(" y ")} han acabado igual de grandes.` : "Los dos castillos han acabado igual de grandes.")
+    : varios ? `Los ${BANDO[ganador]} tienen ${plural(dif)} más que ${PUEBLO[orden.find((j) => j !== ganador && cuenta[j] === puestos[1])]}.`
     : `Los ${BANDO[ganador]} tienen ${plural(dif)} más.`;
   // Online, la siguiente partida la empieza el Jugador A
   $("otraVez").hidden = yo !== 1;
   $("finalEspera").hidden = yo === 1;
-  $("finalXelva").innerText = xelva;
-  $("finalTuejar").innerText = tuejar;
-  $("finalXelva").style.flexGrow = xelva;
-  $("finalTuejar").style.flexGrow = tuejar;
-  decir(`${titulo} ${Math.max(xelva, tuejar)} a ${Math.min(xelva, tuejar)}.`);
+  Object.keys(TRAMO).forEach((j) => {
+    const tramo = $(`final${TRAMO[j][0].toUpperCase()}${TRAMO[j].slice(1)}`);
+    tramo.hidden = !orden.includes(+j);
+    tramo.innerText = cuenta[j];
+    tramo.style.flexGrow = cuenta[j];
+  });
+  decir(`${titulo} ${puestos.slice(0, -1).join(", ")} a ${puestos[puestos.length - 1]}.`);
   $("confeti").innerHTML = "";
   $("final").showModal();
   const tarda = construirCastillo();
@@ -831,7 +863,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0), "juego"); });
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0, bandos(S).length), "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------

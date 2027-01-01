@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
 
   <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 
@@ -52,6 +52,7 @@
 <!-- 🔹 SALA ONLINE -->
 <section id="sala" class="pantalla duelo" hidden>
   <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button></header>
+  <ul id="plazas"></ul>
   <div class="jugador"><img id="yelmo1" src="img/yelmo-rojo.svg" alt=""><div><h2>Xelvanos</h2><p id="estado1"></p></div></div>
   <div class="cartel">Código de sala
     <span id="codigoSala" class="torres" role="img"><span class="torre rojo"></span><span class="torre rojo"></span><span class="torre azul"></span><span class="torre azul"></span></span>
@@ -69,7 +70,7 @@
 <!-- 🔹 CONTRA LA MÁQUINA -->
 <section id="maquina" class="pantalla" hidden>
   <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Contra la máquina</h2></header>
-  <div class="bando"><img src="img/maquina-azul.svg" alt=""><p>Tú llevas a los Xelvanos</p></div>
+  <div class="bando"><img src="img/maquina-azul.svg" alt=""><p id="tuBando"></p></div>
   <div id="niveles" role="group" aria-label="Dificultad">
     <button data-nivel="facil">Fácil<span aria-hidden="true"><img src="img/t-tuejar.svg" alt=""></span></button><button data-nivel="normal">Normal<span aria-hidden="true"><img src="img/t-tuejar.svg" alt=""><img src="img/t-tuejar.svg" alt=""></span></button><button data-nivel="dificil">Difícil<span aria-hidden="true"><img src="img/t-tuejar.svg" alt=""><img src="img/t-tuejar.svg" alt=""><img src="img/t-tuejar.svg" alt=""></span></button>
   </div>
@@ -93,6 +94,8 @@
     <span id="xelvaTexto" role="img"></span>
     <span id="neutrasTexto" role="img"></span>
     <span id="tuejarTexto" role="img"></span>
+    <span id="callesTexto" role="img" hidden></span>
+    <span id="titaguasTexto" role="img" hidden></span>
   </div>
 </div>
 
@@ -129,23 +132,24 @@
   <div id="finalDibujo"></div>
   <h2 id="finalTitulo"></h2>
   <p id="finalTexto"></p>
-  <div class="marcador"><span id="finalXelva"></span><span id="finalTuejar"></span></div>
+  <div class="marcador"><span id="finalXelva"></span><span id="finalTuejar"></span><span id="finalCalles" hidden></span><span id="finalTitaguas" hidden></span></div>
   <button id="otraVez" autofocus>Jugar otra vez</button>
   <p id="finalEspera">Los Xelvanos pueden empezar otra partida.</p>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="reglas.js?v=37"></script>
-<script src="castillos.js?v=37"></script>
-<script src="maquina.js?v=37"></script>
-<script src="juego.js?v=37"></script>
-<script src="mapa.js?v=37"></script>
-<script src="inicio.js?v=37"></script>
-<script src="guia.js?v=37"></script>
+<script src="reglas.js?v=38"></script>
+<script src="varios.js?v=38"></script>
+<script src="castillos.js?v=38"></script>
+<script src="maquina.js?v=38"></script>
+<script src="juego.js?v=38"></script>
+<script src="mapa.js?v=38"></script>
+<script src="inicio.js?v=38"></script>
+<script src="guia.js?v=38"></script>
 
 <!-- 🔥 SALAS ONLINE -->
-<script type="module" src="online.js?v=37"></script>
+<script type="module" src="online.js?v=38"></script>
 
 </body>
 </html>

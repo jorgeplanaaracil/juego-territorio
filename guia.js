@@ -73,10 +73,9 @@ const CALDERO = `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-line
 const PUENTE = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dibujarAgua([[MURO]])}<g transform="translate(-1 20) scale(0.72)">${levadizo(1)}</g></svg>`;
 const COLONO = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(20 21) scale(1.12)">${colono(1, -0.7)}</g></svg>`;
 
-// Las piezas se dibujan con el color de los Xelvanos; para los Tuejanos se cambian al suyo
-const CAMBIOS = [[CLARO, 1], [OSCURO, 1], [TRAZO, 1], [PALIDO, 1]].map(([color]) => [color[1], color[2]]);
+// Las piezas se dibujan con el color de los Xelvanos; para los demás se cambian al suyo
 const enMiColor = (dibujo) => (yo === 1 ? dibujo
-  : CAMBIOS.reduce((d, [suyo, mio]) => d.replaceAll(suyo, mio), dibujo).replaceAll("#muralla1", "#muralla2"));
+  : [CLARO, OSCURO, TRAZO, PALIDO].reduce((d, color) => d.replaceAll(color[1], color[yo]), dibujo).replaceAll("#muralla1", `#muralla${yo}`));
 
 function dibujarBotones() {
   const poner = (id, dibujo) => { $(id).querySelector(".dibujo").innerHTML = enMiColor(dibujo); };

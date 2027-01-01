@@ -3,10 +3,11 @@
 // continua. Todo se dibuja en un solo SVG con casillas de 40 x 40.
 const Z = 40;
 const GROSOR = 9;
-const TRAZO = { 1: "#4a0c0c", 2: "#0a1f47" };
-const CLARO = { 1: "#f28585", 2: "#6c9df2" };
-const OSCURO = { 1: "#cf5e5e", 2: "#4576cf" };
-const PALIDO = { 1: "#fde0e0", 2: "#dbe7fd" };
+const COLORES = [1, 2, 4, 5]; // rojo, azul, verde y amarillo; el 3 es el agua
+const TRAZO = { 1: "#4a0c0c", 2: "#0a1f47", 4: "#0f3a1e", 5: "#4d3300" };
+const CLARO = { 1: "#f28585", 2: "#6c9df2", 4: "#74c98a", 5: "#f6c453" };
+const OSCURO = { 1: "#cf5e5e", 2: "#4576cf", 4: "#469c5f", 5: "#cf9526" };
+const PALIDO = { 1: "#fde0e0", 2: "#dbe7fd", 4: "#dcf4e1", 5: "#fdf0cf" };
 const PIEDRA = "#6b7080";
 const MADERA = "#d9a066";
 const MADERA_OSCURA = "#7a4a21";
@@ -20,7 +21,7 @@ const linea = (d, borde, grosor, relleno = "none", extra = "") =>
   `<path d="${d}" stroke="${borde}" stroke-width="${grosor}" fill="${relleno}" ${extra}/>`;
 
 // Piezas que se repiten mucho: se definen una vez y se reutilizan
-const DEFINICIONES = [1, 2].map((c) => `<g id="muralla${c}">${rect(0, 0, Z, GROSOR, OSCURO[c])}
+const DEFINICIONES = COLORES.map((c) => `<g id="muralla${c}">${rect(0, 0, Z, GROSOR, OSCURO[c])}
     ${[2.7, 16, 29.3].map((x) => rect(x, -1.5, 8, 7, CLARO[c], TRAZO[c], 1.2, 1)).join("")}
     ${linea(`M0 ${GROSOR}H${Z}`, TRAZO[c], 1.4)}</g>`).join("");
 
@@ -106,7 +107,7 @@ function casillasConNiebla(V, jugador) {
     // Las nubes suben con la casilla, y un poco más si es la cima
     const sube = altoDe(V, x, y) + (esCima(V, x, y) ? 6 : hayBosque(V, x, y) ? 9 : 0);
     if (V.velo?.[x][y] === 1) rival.push([x, y, sube]);
-    else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y, sube]);
+    else if (n && enRombo(n, x, y) && [0, MURO, jugador].includes(c) && !n.vistas.some((i) => i % 1000 === clave(x, y))) mia.push([x, y, sube]);
   }));
   return { rival, mia };
 }
@@ -164,7 +165,7 @@ function columna(V, x, y, arriba) {
 
 // El color del bloque dice de quién es la cima
 function bloqueCima(c) {
-  const [arriba, pared, borde] = c === 1 || c === 2 ? [CLARO[c], OSCURO[c], TRAZO[c]] : ["#efe7da", ROCA, BORDE_ROCA];
+  const [arriba, pared, borde] = COLORES.includes(c) ? [CLARO[c], OSCURO[c], TRAZO[c]] : ["#efe7da", ROCA, BORDE_ROCA];
   return rect(-16, -17, 32, 26 + ALTO_BLOQUE, pared, borde, 2.4, 6) + rect(-14.8, -15.8, 29.6, 24, arriba, "none", 0, 5) +
     linea("M-16 9H16", borde, 1.6);
 }
@@ -185,10 +186,11 @@ function camino(x1, y1, x2, y2) {
 const AGUA = "#2a9aa6";
 const AGUA_OSCURA = "#1d7d89";
 
-function dibujarAgua(g) {
-  const es = (x, y) => g[x]?.[y] === MURO;
+// En una isla el mar sigue una casilla más allá del borde
+function dibujarAgua(g, isla = false) {
+  const es = (x, y) => (g[x]?.[y] === undefined ? isla && x >= -1 && y >= -1 && x <= g.length && y <= g[0].length : g[x][y] === MURO);
   const casillas = [];
-  g.forEach((fila, x) => fila.forEach((c, y) => { if (c === MURO) casillas.push([x, y]); }));
+  for (let x = -1; x <= g.length; x++) for (let y = -1; y <= g[0].length; y++) if (es(x, y)) casillas.push([x, y]);
 
   // Todas las casillas metidas "margen" hacia dentro y unidas con sus vecinas
   const masa = (margen, radio, color) => casillas.map(([x, y]) => {
@@ -200,7 +202,7 @@ function dibujarAgua(g) {
   }).join("");
   const ola = (x, y, color) => linea(`M${x} ${y}q3.5 -4 7 0t7 0`, color, 2, "none", 'class="ola"');
 
-  return masa(0.5, 8, AGUA_OSCURA) + masa(2, 7, "#d8f4f4") + masa(5, 5, AGUA) + casillas.map(([x, y], i) =>
+  return masa(0.5, 8, AGUA_OSCURA) + masa(2, 7, "#d8f4f4") + masa(5, 5, AGUA) + casillas.filter(([x, y]) => g[x]?.[y] === MURO).map(([x, y], i) =>
     `<g transform="translate(${y * Z} ${x * Z})">${ola(i % 2 ? 12 : 16, 17, "#8fdbe0")}${
       i % 3 ? ola(i % 2 ? 17 : 11, 27, AGUA_OSCURA) : ""}</g>`).join("");
 }
@@ -210,7 +212,7 @@ function dibujarAgua(g) {
 function dibujarCastillos(V, opciones = {}) {
   const filas = V.g.length, columnas = V.g[0].length;
   const en = (x, y) => (x >= 0 && x < filas && y >= 0 && y < columnas ? V.g[x][y] : -1);
-  const deAlguien = (c) => c === 1 || c === 2;
+  const deAlguien = (c) => COLORES.includes(c);
   let suelo = "", muralla = "", piezas = "";
   const altas = []; // casillas en relieve: se dibujan después, de atrás hacia delante
 
@@ -263,7 +265,7 @@ function dibujarCastillos(V, opciones = {}) {
           `<text x="${X + 33}" y="${Y + 12}" text-anchor="middle" font-size="11" font-weight="bold" fill="${TRAZO[c]}">${V.niebla[c].quedan}</text>`;
       } else if (V.aldeas?.some((v) => v.x === x && v.y === y)) {
         piezas += `<g transform="translate(${X + 20} ${Y + 21}) scale(0.85)">${aldea(c)}</g>`;
-      } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
+      } else if (opciones.bases && baseDe(V, x, y) === c) {
         const cx = X + 20, cy = Y + 20;
         piezas += `<g transform="translate(${cx} ${cy})">${corona(c)}</g>`;
       }
@@ -288,14 +290,14 @@ function dibujarCastillos(V, opciones = {}) {
     return `<g transform="translate(${cx + dy * 11} ${cy + dx * 11}) rotate(${dx ? dx * 90 : dy > 0 ? 0 : 180})">
       <g class="${p === opciones.puenteNuevo ? "bajando" : ""}">${levadizo(p.c)}</g></g>`;
   }).join("");
-  const tropas = [1, 2].map((c) => {
+  const tropas = COLORES.map((c) => {
     const d = V.diag[c];
     return !d || opciones.ocultarZapador === c ? "" :
       `<g transform="translate(${d.y * Z} ${d.x * Z - altoDe(V, d.x, d.y)})">${zapador(c, d.dx, d.dy)}</g>`;
   }).join("");
 
   // El cebo, si quien mira es su dueño. Medio transparente cuando ya han picado
-  const cebos = [1, 2].map((c) => {
+  const cebos = COLORES.map((c) => {
     const k = V.caballos?.[c];
     if (!k || opciones.ocultarCaballo === c) return "";
     const [cx, cy] = centro(k.x, k.y, V);

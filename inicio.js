@@ -10,17 +10,19 @@ let aviso = "";
 const HAY_CIMAS = document.querySelector("[data-opcion=cimas]") !== null;
 const HAY_GRANDE = document.querySelector("[data-opcion=grande]") !== null;
 const HAY_BOSQUES = document.querySelector("[data-opcion=bosques]") !== null;
+const HAY_VARIOS = document.querySelector("[data-opcion=jugadores]") !== null;
 const LADO_GRANDE = 15;
-let opciones = { agua: true, mecanicas: true, cimas: true, grande: true, bosques: true };
+let opciones = { agua: true, mecanicas: true, cimas: true, grande: true, bosques: true, jugadores: 2 };
 try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones")) }; } catch { /* sin guardar */ }
 
-function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques) {
-  opciones = { agua, mecanicas, cimas, grande, bosques };
+function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques, cuantos = opciones.jugadores) {
+  opciones = { agua, mecanicas, cimas, grande, bosques, jugadores: cuantos };
   try { localStorage.setItem("territorio-opciones", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
+const cuantosElegidos = () => (HAY_VARIOS && [3, 4].includes(opciones.jugadores) ? opciones.jugadores : 2);
 const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
-  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10, HAY_BOSQUES && opciones.bosques);
+  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10, HAY_BOSQUES && opciones.bosques, cuantosElegidos());
 
 function avisar(texto) {
   aviso = texto;
@@ -46,6 +48,12 @@ function dibujarMuestra() {
   $("muestra").setAttribute("aria-label", `Tablero de ejemplo ${agua ? "con" : "sin"} agua y ${mecanicas ? "con" : "sin"} mecánicas`);
 }
 
+// El mismo yelmo de las imágenes, en el color de cada pueblo
+const yelmo = (c) => `<svg viewBox="-22 -31 44 54" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+  linea("M-16 14V-4Q-16 -19 0 -19Q16 -19 16 -4V14L0 20Z", TRAZO[c], 2.6, CLARO[c]) + linea("M0 -19V-2", TRAZO[c], 2.2) +
+  linea("M-11 -2H11L9 4H-9Z", TRAZO[c], 1.6, TRAZO[c]) + linea("M0 4V17M-6 9V13M6 9V13", TRAZO[c], 2) +
+  linea("M0 -19Q4 -29 14 -26Q9 -22 4 -18Z", TRAZO[c], 2, "#ffd866")}</svg>`;
+
 // ---------------- PINTAR ----------------
 function pintarSala() {
   if (!S) return;
@@ -55,17 +63,22 @@ function pintarSala() {
   document.querySelector('meta[name="theme-color"]').content =
     { portada: "#a83232", sala: "#a83232", codigo: "#234a96", maquina: "#234a96", juego: "#f4f5fa" }[actual];
 
-  // El Jugador A manda sobre las opciones; el B ve las que hay
+  // El Jugador A manda sobre las opciones; los demás ven las que hay
+  const invitado = modo === "online" && yo !== 1;
+  const cuantos = invitado ? bandos(S).length : cuantosElegidos();
+  const otros = bandos(S).filter((j) => j !== yo);
   const agua = modo === "online" && yo === 2 ? S.modelo === "muros" : opciones.agua;
   const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
   const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
   const grande = modo === "online" && yo === 2 ? S.g.length > 10 : HAY_GRANDE && opciones.grande;
   const bosques = modo === "online" && yo === 2 ? S.bosques?.length > 0 : HAY_BOSQUES && opciones.bosques;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
-    const si = { agua, mecanicas, cimas, grande, bosques }[b.dataset.opcion];
+    const si = { agua, mecanicas, cimas, grande: grande || cuantos > 2, bosques, jugadores: true }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);
-    b.querySelector("span").innerText = b.dataset.opcion === "grande" ? `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
-    b.disabled = conectando || (modo === "online" && yo === 2);
+    b.querySelector("span").innerText = b.dataset.opcion === "jugadores" ? `${cuantos} jugadores` : b.dataset.opcion === "grande" ? cuantos === 3 ? "Mapa isla" : cuantos === 4 ? "Mapa 13×13" : `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
+    // Con más de dos el mapa es el suyo, y no se pueden quitar sitios cuando ya ha entrado alguien
+    b.disabled = conectando || invitado || (b.dataset.opcion === "grande" && cuantos > 2) ||
+      (b.dataset.opcion === "jugadores" && modo === "online" && otros.some((j) => jugadores[ASIENTOS[j]]?.id));
   });
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
   document.querySelectorAll(".aviso").forEach((p) => { p.innerText = aviso; });
@@ -83,16 +96,26 @@ function pintarSala() {
   $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
   $("mecanicas").hidden = enSala || !S.mecanicas;
 
-  const rival = jugadores[yo === 1 ? "B" : "A"];
-  const hayRival = Boolean(rival?.id && rival.online);
+  const varios = bandos(S).length > 2;
+  const rival = jugadores[ASIENTOS[otros[0]]];
+  const faltan = modo === "online" ? otros.filter((j) => !conectadoEn(j)) : [];
+  const hayRival = faltan.length === 0;
   const seFue = modo === "online" && !hayRival;
-  $("statusTexto").innerText = seFue ? "⚠️ El rival se ha desconectado" : "";
+  $("statusTexto").innerText = !seFue ? "" : !varios ? "⚠️ El rival se ha desconectado"
+    : `⚠️ ${faltan.map((j) => PUEBLO[j]).join(" y ")}: sin conexión. Se ${faltan.length > 1 ? "saltan sus turnos" : "salta su turno"}`;
 
-  // En plena partida, el Jugador B solo puede salir si ya no tiene con quién jugar
-  $("btnSala").hidden = enSala || modo === null || (yo === 2 && !S.fin && !seFue);
+  // En plena partida, los invitados solo puede salir si ya no tiene con quién jugar
+  $("btnSala").hidden = enSala || modo === null || (yo !== 1 && !S.fin && !seFue);
   $("btnSala").innerText = modo === "maquina" ? "Dejar la partida" : yo === 1 ? "Volver a la sala" : "Salir de la sala";
 
+  $("tuBando").innerText = `Tú llevas a los Xelvanos${varios ? `, contra ${otros.length} máquinas` : ""}`;
+
   if (actual !== "sala") return;
+  $("sala").classList.toggle("varios", varios);
+  $("plazas").innerHTML = !varios ? "" : bandos(S).map((j) => {
+    const esta = j === yo || conectadoEn(j);
+    return `<li class="${esta ? "" : "ausente"}">${yelmo(j)}<b>${PUEBLO[j]}</b><span>${j === yo ? "Tú" : esta ? "Preparado" : jugadores[ASIENTOS[j]]?.id ? "Sin conexión" : "Esperando…"}</span></li>`;
+  }).join("");
   [...$("codigoSala").children].forEach((t, i) => { t.innerText = window.online.sala()[i]; });
   $("codigoSala").setAttribute("aria-label", `Código de sala ${window.online.sala()}`);
   const estado = (j) => (j === yo ? "Tú, preparado" : hayRival ? "Ya está aquí" : rival?.id ? "Se ha desconectado" : "Esperando rival…");
@@ -102,7 +125,8 @@ function pintarSala() {
   });
   $("btnIniciar").hidden = yo !== 1 || !hayRival;
   $("btnEnviar").hidden = hayRival;
-  $("salaNota").innerText = hayRival ? (yo === 1 ? "Puedes cambiar las opciones antes de empezar" : "Los Xelvanos empiezan la partida")
+  $("salaNota").innerText = varios ? (!hayRival ? aviso || (faltan.length === 1 ? `Falta ${PUEBLO[faltan[0]]}` : `Faltan ${faltan.length} jugadores`)
+    : yo === 1 ? "Ya estáis todos" : "Ya estáis todos. Empieza la partida quien ha creado la sala") : hayRival ? (yo === 1 ? "Puedes cambiar las opciones antes de empezar" : "Los Xelvanos empiezan la partida")
     : aviso || (yo === 1 ? "Podrás empezar cuando entre el rival" : "Los Xelvanos aún no están en la sala");
 }
 
@@ -125,7 +149,7 @@ $("codigoInput").addEventListener("input", () => {
 
 // ---------------- SALAS ----------------
 const FALLOS = {
-  llena: "Esa sala ya tiene dos jugadores.",
+  llena: "Esa sala ya está completa.",
   no: "No hay ninguna sala con ese código.",
   red: "No se ha podido conectar. Comprueba tu conexión."
 };
@@ -177,7 +201,7 @@ async function enviarCodigo() {
     await navigator.clipboard.writeText(`${texto} ${enlace}`);
     avisar("Código copiado: ya puedes pegarlo");
   } catch (error) {
-    if (error.name !== "AbortError") avisar(`Pásale el código ${codigo} a tu rival`);
+    if (error.name !== "AbortError") avisar(`El código de la sala es ${codigo}: pásaselo a quien vaya a jugar`);
   }
 }
 
@@ -185,8 +209,8 @@ async function enviarCodigo() {
 document.querySelectorAll("[data-opcion]").forEach((b) => b.addEventListener("click", () => {
   if (modo !== null && !puedoPreparar()) return;
   const cual = b.dataset.opcion;
-  const nuevas = { ...opciones, [cual]: !opciones[cual] };
-  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande, nuevas.bosques);
+  const nuevas = { ...opciones, [cual]: cual === "jugadores" ? { 2: 3, 3: 4, 4: 2 }[cuantosElegidos()] : !opciones[cual] };
+  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande, nuevas.bosques, nuevas.jugadores);
   dibujarMuestra();
   if (modo === null) return pintarSala();
   poner(partidaElegida(), "sala");
@@ -221,7 +245,7 @@ $("btnMaquina").addEventListener("click", () => {
   window.scrollTo(0, 0);
 }));
 $("btnSala").addEventListener("click", () => {
-  if (yo === 2) return volverAPortada();
+  if (yo !== 1) return volverAPortada();
   $("guia").open = false;
   poner(partidaElegida(), "sala");
 });

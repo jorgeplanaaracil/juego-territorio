@@ -32,7 +32,10 @@ function vistaDeCasilla(x, y, e = 1.7) {
   return { e, x: lado / 2 - (hueco + (y + 0.5) * paso) * e, y: lado / 2 - (hueco + (x + 0.5) * paso) * e };
 }
 
-const miCastillo = () => (yo === 1 ? [0, 0] : [size - 1, size - 1]);
+function miCastillo() {
+  const base = S.bases?.find((b) => b.c === yo);
+  return base ? [base.x, base.y] : yo === 1 ? [0, 0] : [size - 1, size - 1];
+}
 const verTodo = () => irAVista({ e: 1, x: 0, y: 0 });
 
 // ¿Se ve entera esta casilla ahora mismo?
@@ -48,6 +51,7 @@ function prepararMapa() {
   gesto = null;
   movidaPorMi = false;
   $("mapa").classList.toggle("amplio", conZoom());
+  $("mapa").classList.toggle("isla", Boolean(S.isla));
   $("btnVista").hidden = !conZoom();
   cerca = null;
   Object.assign(vista, { e: 1, x: 0, y: 0 });

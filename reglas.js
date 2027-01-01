@@ -131,43 +131,60 @@ function tableroValido(t) {
 }
 
 // ---------------- ESTADO ----------------
+// Cada jugador es un número, el mismo que llevan sus casillas: 1 y 2, y a partir del tercero 4 y 5 (el 3 es el agua).
+// S.orden son los que juegan, en orden de turno; S.bases, dónde empieza cada uno si son más de dos
+const bandos = (S) => S.orden || [1, 2];
+const porBando = (orden, f) => Object.fromEntries(orden.map((j) => [j, f(j)]));
+const esRival = (c, j) => c !== 0 && c !== MURO && c !== j;
+const siguiente = (S) => { const o = bandos(S); return o[(o.indexOf(S.turno) + 1) % o.length]; };
+// De quién es el castillo de partida que hay en x,y (0 si no hay)
+const baseDe = (S, x, y) => (S.bases ? S.bases.find((b) => b.x === x && b.y === y)?.c || 0
+  : x === 0 && y === 0 ? 1 : x === size - 1 && y === size - 1 ? 2 : 0);
+// Casillas que no se pierden nunca: las cuatro esquinas o, si son más de dos, los castillos de partida
+const esFija = (S, x, y) => (S.bases ? baseDe(S, x, y) !== 0 : esEsquina(x, y));
+
 const DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
 const DIAGS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const dentro = (x, y) => x >= 0 && x < size && y >= 0 && y < size;
 const esEsquina = (x, y) => (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
 const clave = (x, y) => x * size + y;
 
-function nuevaPartida(modelo, mecanicas, conCimas = false, lado = 10, conBosques = false) {
+// Con 3 o 4 jugadores el mapa es siempre el suyo: ver varios.js
+function nuevaPartida(modelo, mecanicas, conCimas = false, lado = 10, conBosques = false, cuantos = 2) {
   const antes = size; // la partida que se está viendo puede ser de otro tamaño
-  size = lado;
+  size = cuantos > 2 ? LADO_VARIOS : lado;
   try {
-    return crearPartida(modelo, mecanicas, conCimas, conBosques);
+    return crearPartida(modelo, mecanicas, conCimas, conBosques, cuantos);
   } finally {
     size = antes;
   }
 }
 
-function crearPartida(modelo, mecanicas, conCimas, conBosques) {
-  const cimas = conCimas ? crearCimas() : [];
-  const g = crearGridInicial(modelo, cimas);
+function crearPartida(modelo, mecanicas, conCimas, conBosques, cuantos) {
+  const varios = cuantos > 2 ? crearMapaVarios(cuantos, modelo === "muros", conCimas, conBosques) : null;
+  const orden = [1, 2, 4, 5].slice(0, cuantos);
+  const cimas = varios ? varios.cimas : conCimas ? crearCimas() : [];
+  const g = varios ? varios.g : crearGridInicial(modelo, cimas);
   return {
     modelo,                                          // "clasico" o "muros" (con agua)
     mecanicas: Boolean(mecanicas),
     cimas,                                           // [{ x, y }]
-    bosques: conBosques ? crearBosques(g, cimas) : [],
-    vistos: { 1: [], 2: [] },                        // casillas de bosque de cada uno que el otro ya ha descubierto
+    orden,
+    ...(varios && { bases: varios.bases, isla: varios.isla }),
+    bosques: varios ? varios.bosques : conBosques ? crearBosques(g, cimas) : [],
+    vistos: porBando(orden, () => []),               // casillas de bosque de cada uno ya descubiertas, y por quién (ver marca)
     emboscada: false,                                // si ya se ha usado en este turno
-    g,                                               // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
+    g,                                               // 0 libre, 3 muro; las demás, de cada jugador
     h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon
-    niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
-    diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
+    niebla: porBando(orden, () => null),             // caldero: { x, y, quedan, vistas (descubiertas) }
+    diag: porBando(orden, () => null),               // punta de la diagonal de cada jugador
     golpe: [],                                       // torres ya golpeadas en este turno
     turno: 1,
     mov: MOVIMIENTOS,
     puenteHecho: false,
     colonoUsado: false,
     puentes: [],                                     // { x, y } de dónde sale, { a, b } dónde acaba, c dueño
-    caballos: { 1: null, 2: null },                  // cebo de cada jugador: { x, y }
+    caballos: porBando(orden, () => null),           // cebo de cada jugador: { x, y }
     aldeas: [],                                      // casillas fundadas por colonos
     rastro: [],                                      // camino de los zapadores, casilla a casilla
     fin: false
@@ -179,10 +196,10 @@ const copiar = (S) => ({
   ...S,
   g: S.g.map((f) => f.slice()),
   h: S.h.map((f) => f.slice()),
-  niebla: { 1: copiarNiebla(S.niebla[1]), 2: copiarNiebla(S.niebla[2]) },
+  niebla: porBando(bandos(S), (k) => copiarNiebla(S.niebla[k])),
   diag: { ...S.diag },
   caballos: { ...S.caballos },
-  vistos: { 1: (S.vistos?.[1] || []).slice(), 2: (S.vistos?.[2] || []).slice() },
+  vistos: porBando(bandos(S), (k) => (S.vistos?.[k] || []).slice()),
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
   rastro: S.rastro.slice(),
@@ -236,51 +253,56 @@ const puedeSubir = (t, x, y, j) => ladera({ x, y }).some(([a, b]) => t[a][b] ===
 // ---------------- NIEBLA ----------------
 const enRombo = (n, x, y) => Math.abs(x - n.x) + Math.abs(y - n.y) <= RADIO_NIEBLA;
 
-// ¿La niebla de k tapa esta casilla? Nunca las del rival ni las ya descubiertas
-const enNiebla = (S, k, x, y) => Boolean(S.niebla[k]) && enRombo(S.niebla[k], x, y) &&
-  S.g[x][y] !== 3 - k && !S.niebla[k].vistas.includes(clave(x, y));
+// Lo que descubre un jugador no lo saben los demás: se apunta la casilla y quién la ha visto
+const marca = (j, x, y) => j * 1000 + clave(x, y);
+
+// ¿De quién es la niebla que le tapa a j esta casilla? 0 si ninguna. No tapa las de otros jugadores ni las ya descubiertas
+const nieblaSobre = (S, j, x, y) => bandos(S).find((k) => k !== j && S.niebla[k] && enRombo(S.niebla[k], x, y) &&
+  [0, MURO, k].includes(S.g[x][y]) && !S.niebla[k].vistas.includes(marca(j, x, y))) || 0;
 
 // Lo mismo con los bosques. Al acabar la partida se ve todo
-const enEspesura = (S, k, x, y) => !S.fin && hayBosque(S, x, y) && S.g[x][y] !== 3 - k && !S.vistos?.[k].includes(clave(x, y));
-const tapada = (S, k, x, y) => enNiebla(S, k, x, y) || enEspesura(S, k, x, y);
+const enEspesura = (S, j, x, y) => !S.fin && hayBosque(S, x, y) && S.g[x][y] !== j &&
+  !(S.vistos?.[S.g[x][y]] || []).includes(marca(j, x, y));
+const tapada = (S, j, x, y) => nieblaSobre(S, j, x, y) !== 0 || enEspesura(S, j, x, y);
 
-function descubrir(S, k, x, y) {
-  if (enNiebla(S, k, x, y)) S.niebla[k].vistas.push(clave(x, y));
-  if (enEspesura(S, k, x, y)) S.vistos[k].push(clave(x, y));
+function descubrir(S, j, x, y) {
+  const k = nieblaSobre(S, j, x, y);
+  if (k) S.niebla[k].vistas.push(marca(j, x, y));
+  if (enEspesura(S, j, x, y)) S.vistos[S.g[x][y]]?.push(marca(j, x, y));
 }
 
 // Lo que ve un jugador. No ve el caballo del rival ni nada dentro de su niebla o de un bosque, que
 // quedan marcados en "velo" (1 niebla, 2 bosque) y parecen libres. El agua sí se recuerda: ya la había visto.
 function vistaDe(S, jugador) {
   const V = copiar(S);
-  const rival = 3 - jugador;
+  const rivales = bandos(S).filter((k) => k !== jugador);
   V.velo = gridVacio();
-  V.caballos[rival] = null;
-  if (!S.niebla[rival] && !S.bosques?.length) return V;
+  rivales.forEach((k) => { V.caballos[k] = null; });
+  if (!rivales.some((k) => S.niebla[k]) && !S.bosques?.length) return V;
 
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
-      if (!tapada(S, rival, x, y)) continue;
-      V.velo[x][y] = enNiebla(S, rival, x, y) ? 1 : 2;
-      if (V.g[x][y] === rival) {
+      if (!tapada(S, jugador, x, y)) continue;
+      V.velo[x][y] = nieblaSobre(S, jugador, x, y) ? 1 : 2;
+      if (esRival(V.g[x][y], jugador)) {
         V.g[x][y] = 0;
         V.h[x][y] = 1;
       }
     }
   }
   const seVe = (x, y) => !V.velo[x][y];
-  V.niebla[rival] = null;
+  rivales.forEach((k) => { V.niebla[k] = null; });
   V.puentes = V.puentes.filter((p) => p.c === jugador || (seVe(p.x, p.y) && seVe(p.a, p.b)));
   V.rastro = V.rastro.filter((p) => p.c === jugador || (seVe(p.x, p.y) && seVe(p.a, p.b)));
   V.aldeas = V.aldeas.filter((v) => v.c === jugador || seVe(v.x, v.y));
-  if (V.diag[rival] && !seVe(V.diag[rival].x, V.diag[rival].y)) V.diag[rival] = null;
+  rivales.forEach((k) => { if (V.diag[k] && !seVe(V.diag[k].x, V.diag[k].y)) V.diag[k] = null; });
   return V;
 }
 
 // ---------------- PROTECCIÓN ----------------
 function protegida(S, x, y, t = S.g) {
   const j = t[x][y];
-  if (esEsquina(x, y) || S.h[x][y] >= 2) return true;
+  if (esFija(S, x, y) || S.h[x][y] >= 2) return true;
   // Ni la cima ni su ladera están nunca seguras: solo aguantan los torreones
   if (esCima(S, x, y) || enLadera(S, x, y)) return false;
 
@@ -299,8 +321,8 @@ function tomar(S, x, y, j) {
   const cambia = S.g[x][y] !== j;
   // En un bosque, si te la quitan lo has visto; si estaba libre, no te enteras
   if (cambia && S.vistos && hayBosque(S, x, y)) {
-    S.vistos[j] = S.vistos[j].filter((i) => i !== clave(x, y));
-    if (S.g[x][y] === 3 - j) S.vistos[j].push(clave(x, y));
+    S.vistos[j] = S.vistos[j].filter((i) => i % 1000 !== clave(x, y));
+    if (esRival(S.g[x][y], j)) S.vistos[j].push(marca(S.g[x][y], x, y));
   }
   S.g[x][y] = j;
   S.h[x][y] = 1;
@@ -308,7 +330,7 @@ function tomar(S, x, y, j) {
   if (cambia && esCima(S, x, y)) {
     ladera({ x, y }).forEach(([a, b]) => {
       const c = S.g[a][b];
-      if (c === 0 || (c === 3 - j && S.h[a][b] < 2)) tomar(S, a, b, j);
+      if (c === 0 || (esRival(c, j) && S.h[a][b] < 2 && !(S.bases && esFija(S, a, b)))) tomar(S, a, b, j);
     });
   }
 }
@@ -327,7 +349,8 @@ function capturarLineas(S, j) {
             const medio = c.slice(n, 2 * n);
             const extremos = [...c.slice(0, n), ...c.slice(2 * n)];
             if (extremos.some(([a, b]) => S.g[a][b] !== j)) continue;
-            if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO || esCima(S, a, b))) continue; // a la cima solo se sube
+            if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO || esCima(S, a, b) ||
+              (S.bases && esFija(S, a, b)))) continue; // a la cima solo se sube, y los castillos de partida no caen
 
             let hecho = false;
             for (const [a, b] of medio) {
@@ -379,11 +402,15 @@ function capturarRodeadas(S) {
   }
 }
 
-// Hasta dónde podría llegar j sin que nadie le responda, contando los puentes
-function alcance(S, j) {
-  const t = S.g.map((f) => f.slice());
-  const cebo = S.caballos[j];
-  if (cebo) t[cebo.x][cebo.y] = j; // aunque la hayan conquistado, volverá a ser suya
+// Hasta dónde podría llegar un equipo sin que nadie le responda, contando los puentes. Con más de dos
+// jugadores, los rivales cuentan como un solo equipo: uno puede abrir la brecha por la que entre otro
+function alcance(S, equipo) {
+  const j = equipo[0];
+  const t = S.g.map((f) => f.map((c) => (equipo.includes(c) ? j : c)));
+  for (const k of equipo) {
+    const cebo = S.caballos[k];
+    if (cebo) t[cebo.x][cebo.y] = j; // aunque la hayan conquistado, volverá a ser suya
+  }
   const es = (x, y) => t[x]?.[y] === j;
   let cambios = true;
   while (cambios) {
@@ -428,13 +455,19 @@ function alcance(S, j) {
 }
 
 function asignarSeguras(S) {
-  const a1 = alcance(S, 1), a2 = alcance(S, 2);
+  const orden = bandos(S);
+  const llega = orden.map((j) => alcance(S, [j]).map((f) => f.map((c) => c === j)));
+  const lleganOtros = orden.map((j, i) => {
+    if (orden.length === 2) return llega[1 - i];
+    const otros = orden.filter((k) => k !== j);
+    return alcance(S, otros).map((f) => f.map((c) => c === otros[0]));
+  });
   const nuevas = [];
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       if (S.g[x][y] !== 0) continue;
-      const l1 = a1[x][y] === 1, l2 = a2[x][y] === 2;
-      if (l1 !== l2) nuevas.push([x, y, l1 ? 1 : 2]);
+      const i = orden.findIndex((_, k) => llega[k][x][y] && !lleganOtros[k][x][y]);
+      if (i >= 0) nuevas.push([x, y, orden[i]]);
     }
   }
   nuevas.forEach(([x, y, j]) => tomar(S, x, y, j));
@@ -448,7 +481,7 @@ function finalesPuente(S, x, y) {
   if (S.h[x][y] >= 2) return [];
   return DIRS.map(([dx, dy]) => [x + 2 * dx, y + 2 * dy]).filter(([a, b]) =>
     dentro(a, b) && !esCima(S, a, b) && !esCima(S, (x + a) / 2, (y + b) / 2) &&
-    [MURO, 3 - j].includes(S.g[(x + a) / 2][(y + b) / 2]) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
+    ![0, j].includes(S.g[(x + a) / 2][(y + b) / 2]) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
     (S.g[a][b] === 0 || !protegida(S, a, b)));
 }
 
@@ -457,7 +490,7 @@ function finalesPuente(S, x, y) {
 function pasoDiagonal(S, x, y, dx, dy, j) {
   const a = x + dx, b = y + dy;
   if (!dentro(a, b) || esCima(S, a, b) || (S.g[a][b] !== 0 && S.g[a][b] !== j)) return false;
-  const cerrada = (p, q) => S.g[p][q] === MURO || (S.g[p][q] === 3 - j && protegida(S, p, q));
+  const cerrada = (p, q) => S.g[p][q] === MURO || (esRival(S.g[p][q], j) && protegida(S, p, q));
   return !(cerrada(a, y) && cerrada(x, b));
 }
 
@@ -518,7 +551,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
             lista.push({ t: "zapadores", x, y, dx, dy, c: COSTE.zapadores });
           }
         }
-      } else if (c === 3 - j) {
+      } else if (esRival(c, j)) {
         const coste = costeConquista(V, j, x, y);
         if (V.mov >= coste && toca(V.g, x, y, j) && !protegida(V, x, y)) lista.push({ t: "conquistar", x, y, c: coste });
       } else if (c === j) {
@@ -534,7 +567,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
         // Ni en el caldero, ni en la esquina, ni en un torreón: los dos últimos no se pueden conquistar
-        if (V.g[x][y] === j && V.h[x][y] === 1 && !esCaldero(V, j, x, y) && !esEsquina(x, y) && !esCima(V, x, y)) {
+        if (V.g[x][y] === j && V.h[x][y] === 1 && !esCaldero(V, j, x, y) && !esFija(V, x, y) && !esCima(V, x, y)) {
           lista.push({ t: "caballo", x, y, c: COSTE.caballo });
         }
       }
@@ -547,7 +580,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
 // Hace la jugada (ya comprobada) y devuelve lo que ha pasado
 function hacer(S, a) {
   const j = S.turno;
-  const r = { descubierta: null, fallida: false, camino: null, cima: null };
+  const r = { descubierta: null, fallida: false, camino: null, cima: null, contra: 0 }; // contra: a quién ataca
   S.mov -= a.c;
 
   if (a.t === "colono") {
@@ -555,11 +588,12 @@ function hacer(S, a) {
     S.colonoUsado = true;
     if (caminos.length > 0) {
       r.camino = caminos[azar(caminos.length)];
-      const choque = r.camino.findIndex(([x, y]) => S.g[x][y] === 3 - j);
+      const choque = r.camino.findIndex(([x, y]) => esRival(S.g[x][y], j));
       if (choque >= 0) {
         r.camino = r.camino.slice(0, choque + 1);
         r.descubierta = r.camino[choque];
-        descubrir(S, 3 - j, ...r.descubierta);
+        r.contra = S.g[r.descubierta[0]][r.descubierta[1]];
+        descubrir(S, j, ...r.descubierta);
       } else {
         const [x, y] = r.camino[r.camino.length - 1];
         tomar(S, x, y, j);
@@ -573,9 +607,10 @@ function hacer(S, a) {
   } else {
     if (a.t === "puente") S.puenteHecho = true;
     if (a.t === "conquistar" && a.c < COSTE.conquistar) S.emboscada = true;
-    const deRival = S.g[a.x][a.y] === 3 - j;
-    if (deRival && tapada(S, 3 - j, a.x, a.y)) {
-      descubrir(S, 3 - j, a.x, a.y); // parecía libre: movimiento perdido
+    const deRival = esRival(S.g[a.x][a.y], j);
+    if (deRival) r.contra = S.g[a.x][a.y];
+    if (deRival && tapada(S, j, a.x, a.y)) {
+      descubrir(S, j, a.x, a.y); // parecía libre: movimiento perdido
       r.descubierta = [a.x, a.y];
     } else if (deRival && protegida(S, a.x, a.y)) {
       r.fallida = true; // la defendían casillas que no se ven: solo pierde 1
@@ -598,9 +633,10 @@ function hacer(S, a) {
 function resolver(S, j, seguras = true) {
   capturarLineas(S, j);
   // Con cimas una muralla puede caer de golpe: solo vale el cálculo completo de zonas seguras
-  if (!S.cimas?.length || !seguras) capturarRodeadas(S);
+  // y con más de dos jugadores, también
+  if (!(S.cimas?.length || S.bases) || !seguras) capturarRodeadas(S);
   if (seguras) asignarSeguras(S);
-  for (const k of [1, 2]) {
+  for (const k of bandos(S)) {
     const d = S.diag[k];
     if (d && S.g[d.x][d.y] !== k) S.diag[k] = null; // le han conquistado la punta
     const n = S.niebla[k];
@@ -616,28 +652,29 @@ function resolver(S, j, seguras = true) {
     // Última jugada: si alguien ha picado, los soldados salen antes de contar
     S.ultimoCaballo = null;
     const antes = { g: S.g.map((f) => f.slice()), h: S.h.map((f) => f.slice()) }; // para poder animarlo
-    for (const k of [1, 2]) {
+    for (const k of bandos(S)) {
       if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, antes, ...asaltar(S, k) };
     }
     S.fin = true;
-    S.niebla = { 1: null, 2: null };
+    S.niebla = porBando(bandos(S), () => null);
   }
 }
 
 // ---------------- CABALLO DE TROYA ----------------
-const haPicado = (S, j) => S.caballos[j] !== null && S.g[S.caballos[j].x][S.caballos[j].y] === 3 - j;
+const haPicado = (S, j) => S.caballos[j] !== null && S.g[S.caballos[j].x][S.caballos[j].y] !== j;
 
-// Recupera el cebo y las rivales que lo tocan, si no están protegidas
+// Recupera el cebo y las casillas de quien ha picado que lo tocan, si no están protegidas
 function asaltar(S, j) {
   const { x, y } = S.caballos[j];
+  const contra = S.g[x][y];
   S.caballos[j] = null;
   tomar(S, x, y, j);
   const casillas = DIRS.map(([dx, dy]) => [x + dx, y + dy])
-    .filter(([a, b]) => S.g[a]?.[b] === 3 - j && !protegida(S, a, b) && !esCima(S, a, b));
+    .filter(([a, b]) => S.g[a]?.[b] === contra && !protegida(S, a, b) && !esCima(S, a, b));
   casillas.forEach(([a, b]) => tomar(S, a, b, j));
   S.golpe = [];
   capturarLineas(S, j);
-  return { x, y, casillas };
+  return { x, y, casillas, contra };
 }
 
 function soltarCaballo(S, j) {
@@ -649,9 +686,9 @@ function soltarCaballo(S, j) {
 
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
-  const j = 3 - S.turno;
+  const j = siguiente(S);
   Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
-  const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), apagada: false };
+  const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), apagada: false, contra: 0 };
   const n = S.niebla[j];
   if (n && --n.quedan === 0) {
     S.niebla[j] = null;
@@ -661,8 +698,9 @@ function pasarTurno(S) {
   if (!d) return r;
 
   const a = d.x + d.dx, b = d.y + d.dy;
-  if (dentro(a, b) && S.g[a][b] === 3 - j && tapada(S, 3 - j, a, b)) {
-    descubrir(S, 3 - j, a, b);
+  if (dentro(a, b) && esRival(S.g[a][b], j) && tapada(S, j, a, b)) {
+    r.contra = S.g[a][b];
+    descubrir(S, j, a, b);
     r.descubierta = [a, b];
     S.diag[j] = null;
   } else if (!pasoDiagonal(S, d.x, d.y, d.dx, d.dy, j)) {
