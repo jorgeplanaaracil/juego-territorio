@@ -128,6 +128,13 @@ function dibujarNubes(casillas, opaca) {
   return `<g opacity="${opaca ? 1 : 0.38}">${fondo}<g class="deriva">${nubes}</g></g>`;
 }
 
+// Corona centrada en 0,0, con las joyas del color del bando: marca dónde empieza cada uno y quién gana
+function corona(c) {
+  return linea("M-11 8L-13 -6L-6 0L0 -11L6 0L13 -6L11 8Z", TRAZO[c], 2.2, "#ffd866") +
+    linea("M-10.4 4.5H10.4", TRAZO[c], 1.3) + [[-13, -7], [0, -12], [13, -7]].map(([x, y]) => circulo(x, y, 2.3, "#fff3c4", TRAZO[c], 1.4)).join("") +
+    circulo(0, 0.6, 2, CLARO[c], TRAZO[c], 1.1);
+}
+
 // Soldado con lanza y escudo, centrado en 0,0
 function soldado(c) {
   return linea("M-3 7V13M3 7V13", TRAZO[c], 3.2) + linea("M11 12V-15", TRAZO[c], 3.2) + linea("M11 12V-13", MADERA, 1.4) +
@@ -139,8 +146,8 @@ function soldado(c) {
 // ---------------- CIMAS EN RELIEVE ----------------
 // Cada casilla de la ladera es una columna de altura distinta, y la cima un bloque encima de la más alta
 const ROCA = "#a08f78", ROCA_OSCURA = "#84745f", ROCA_CLARA = "#ddd5c8", BORDE_ROCA = "#4a3f35";
-const COLUMNAS = [[8, 15, 9], [14, 20, 16], [7, 12, 10]];
-const ALTO_BLOQUE = 14;
+const COLUMNAS = [[4, 7, 5], [6, 9, 7], [4, 6, 5]];
+const ALTO_BLOQUE = 7;
 
 // Cuánto sube el dibujo de una casilla, en unidades del SVG
 function altoDe(V, x, y) {
@@ -158,8 +165,8 @@ function columna(V, x, y, arriba) {
 // El color del bloque dice de quién es la cima
 function bloqueCima(c) {
   const [arriba, pared, borde] = c === 1 || c === 2 ? [CLARO[c], OSCURO[c], TRAZO[c]] : ["#efe7da", ROCA, BORDE_ROCA];
-  return rect(-18, -25, 36, 29 + ALTO_BLOQUE, pared, borde, 2.4, 6) + rect(-16.8, -23.8, 33.6, 27, arriba, "none", 0, 5) +
-    linea("M-18 4H18", borde, 1.6);
+  return rect(-16, -17, 32, 26 + ALTO_BLOQUE, pared, borde, 2.4, 6) + rect(-14.8, -15.8, 29.6, 24, arriba, "none", 0, 5) +
+    linea("M-16 9H16", borde, 1.6);
 }
 
 const centro = (x, y, V = null) => [y * Z + 20, x * Z + 20 - altoDe(V, x, y)];
@@ -259,9 +266,7 @@ function dibujarCastillos(V, opciones = {}) {
         piezas += `<g transform="translate(${X + 20} ${Y + 21}) scale(0.85)">${aldea(c)}</g>`;
       } else if (opciones.bases && esEsquina(x, y) && (x === 0) === (y === 0) && c === (x === 0 ? 1 : 2)) {
         const cx = X + 20, cy = Y + 20;
-        piezas += rect(cx - 10, cy - 10, 20, 20, OSCURO[c], TRAZO[c], 1.8, 2) +
-          linea(`M${cx} ${cy + 3}V${cy - 17}`, TRAZO[c], 1.8) +
-          linea(`M${cx} ${cy - 17}l11 4l-11 4Z`, TRAZO[c], 1.3, "#ffd866");
+        piezas += `<g transform="translate(${cx} ${cy})">${corona(c)}</g>`;
       }
       levantar();
     }

@@ -696,29 +696,28 @@ setInterval(() => {
 }, 200);
 
 // ---------------- FINAL ----------------
-// Castillo del ganador con su bandera; en empate, los dos juntos
+// Castillo del ganador con su corona; en empate, los dos juntos
 function castilloFinal(ganador) {
   const fila = ganador ? [ganador, ganador, ganador] : [1, 1, 2, 2];
   const V = {
     g: [fila, fila], h: [fila.map((_, y) => (ganador && y === 1 ? 2 : 1)), fila.map(() => 1)],
     niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, puentes: [], rastro: []
   };
-  const bandera = (x, y, c) => `<g class="izada">${linea(`M${x} ${y}V${y - 36}`, TRAZO[c], 3)}
-    <g class="bandera" style="transform-origin: ${x}px ${y - 28}px">${linea(`M${x} ${y - 36}L${x + 25} ${y - 28}L${x} ${y - 20}Z`, TRAZO[c], 2, "#ffd866")}</g></g>`;
+  const coronar = (x, y, c, e) => `<g class="puesta"><g transform="translate(${x} ${y}) scale(${e})"><g class="reluce">${corona(c)}</g></g></g>`;
   return svgCastillos(2, fila.length, dibujarCastillos(V) +
-    (ganador ? bandera(60, 22, ganador) : bandera(40, 32, 1) + bandera(120, 32, 2)));
+    (ganador ? coronar(60, 17, ganador, 1.5) : coronar(40, 38, 1, 1.25) + coronar(120, 38, 2, 1.25)));
 }
 
 // Levanta el castillo pieza a pieza, dando la vuelta a la muralla, y al final
-// iza la bandera. Devuelve cuánto tarda en milisegundos.
+// pone la corona. Devuelve cuánto tarda en milisegundos.
 function construirCastillo() {
   const dibujo = $("finalDibujo").querySelector("svg");
   if (sinMovimiento) return 0;
   const piezas = [...dibujo.children];
   const primera = piezas.findIndex((p) => p.tagName === "use"); // antes solo hay suelo
   const muralla = piezas.slice(primera).filter((p) => p.tagName !== "g");
-  const torres = piezas.slice(primera).filter((p) => p.tagName === "g" && !p.classList.contains("izada"));
-  const banderas = piezas.filter((p) => p.classList.contains("izada"));
+  const torres = piezas.slice(primera).filter((p) => p.tagName === "g" && !p.classList.contains("puesta"));
+  const coronas = piezas.filter((p) => p.classList.contains("puesta"));
 
   const marco = dibujo.getBoundingClientRect();
   const angulo = (p) => {
@@ -739,7 +738,7 @@ function construirCastillo() {
   orden.forEach((p) => { animar(p, "cae", ms); ms += 75; });
   ms += 120;
   torres.forEach((p) => { animar(p, "cae", ms); ms += 260; });
-  banderas.forEach((p) => animar(p, "sube", ms));
+  coronas.forEach((p) => animar(p, "coronando", ms));
   return ms + 500;
 }
 

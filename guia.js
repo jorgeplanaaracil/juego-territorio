@@ -26,7 +26,7 @@ function minijuego(filas, extra = {}) {
 }
 
 const GUIA = [
-  { nombre: "Cima", terreno: true, coste: `${num(COSTE.cima)} mov.`, gesto: "Pulsa el bloque más alto", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 21)">${bloqueCima(1)}</g>`),
+  { nombre: "Cima", terreno: true, coste: `${num(COSTE.cima)} mov.`, gesto: "Pulsa el bloque más alto", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 20)">${bloqueCima(1)}</g>`),
     dato: "Se sube desde cualquier casilla de la ladera, que se ocupa y se conquista a su precio normal. Al tomar la cima te quedas toda la ladera, también lo del rival. El agua no cambia y los torreones aguantan.",
     pasos: [["Entra en la ladera", ["a..r.", "aa.r.", "a...."], { cimas: [{ x: 1, y: 2 }] }], ["Sube a la cima y es todo tuyo", ["aaaa.", "aaaa.", "aaaa."], { cimas: [{ x: 1, y: 2 }] }], ["Si el rival sube, lo pierdes todo de golpe", ["arrr.", "arrr.", "arrr."], { cimas: [{ x: 1, y: 2 }] }]] },
   { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón y una casilla tuya", icono: ["T"],

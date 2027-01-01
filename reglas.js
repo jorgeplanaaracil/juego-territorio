@@ -84,12 +84,12 @@ function crearMuros(cimas = []) {
 }
 
 // Dos cimas gemelas, cada una a la misma distancia de un castillo que la otra del otro.
-// Sus laderas no se tocan entre ellas ni con las bases
+// Entre las dos laderas queda siempre hueco, y ninguna toca las bases
 function crearCimas() {
   for (;;) {
     const x = 2 + azar(size - 4), y = 1 + azar(size - 2);
     const [a, b] = [size - 1 - x, size - 1 - y];
-    if (x + y < 6 || x + y > 9 || Math.max(Math.abs(x - a), Math.abs(y - b)) < 3) continue;
+    if (x + y < 6 || x + y > 9 || Math.max(Math.abs(x - a), Math.abs(y - b)) < 4) continue;
     return [{ x, y }, { x: a, y: b }];
   }
 }
