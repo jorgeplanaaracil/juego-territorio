@@ -146,6 +146,16 @@ function boton(id, coste, activo, elegido) {
 }
 
 // ---------------- TU TURNO ----------------
+// Por qué no se puede conquistar una casilla rival pegada a la tuya
+function porQueNoCae(V, x, y) {
+  if (esFija(V, x, y)) return V.bases ? "Es el castillo donde empezó: no se puede conquistar." : "Las esquinas no se pueden conquistar.";
+  if (V.h[x][y] >= 2) return "Es un torreón: aguanta los ataques. Solo lo desgastan las capturas en línea.";
+  if (!protegida(V, x, y)) return `Conquistar cuesta ${num(costeConquista(V, yo, x, y))} movimientos y te queda${V.mov === 1 ? "" : "n"} ${num(V.mov)}.`;
+  const c = V.g[x][y], es = (a, b) => dentro(a, b) && V.g[a][b] === c;
+  return (es(x - 1, y) && es(x + 1, y)) || (es(x, y - 1) && es(x, y + 1)) ? "Está protegida: tiene castillo suyo a los dos lados."
+    : "Está protegida: en el borde o junto al agua le bastan dos casillas suyas al lado.";
+}
+
 function pulsar(x, y) {
   if (!esMiMomento() || tiempoRestante() <= 0) return;
   relojEnMarcha = true;
@@ -180,7 +190,11 @@ function pulsar(x, y) {
     return mover(posibles.find(sobreRival) || posibles[0]);
   }
   if (herramienta === "caballo") {
-    if (!de("caballo")) return decir("Elige una casilla tuya normal: ni torreón, ni esquina, ni el caldero.");
+    if (!de("caballo")) {
+      const protegidaMia = V.g[x][y] === yo && protegida(V, x, y);
+      return decir(protegidaMia ? "Ahí el rival no puede entrar: el cebo no serviría. Elige una casilla tuya sin proteger."
+        : "Elige una casilla tuya sin proteger que no sea la del caldero.");
+    }
     herramienta = null;
     return mover(de("caballo"));
   }
@@ -204,7 +218,7 @@ function pulsar(x, y) {
     return decir(puedeSubir(V.g, x, y, yo) ? "Subir a la cima cuesta 3 movimientos: no te llegan." : "Para subir a la cima necesitas una casilla de su ladera.");
   }
   if (c === MURO) return decir(S.mecanicas ? "Es agua: solo se cruza con un puente." : "Es agua: no se puede ocupar.");
-  if (esRival(c, yo) && toca(V.g, x, y, yo)) return decir(protegida(V, x, y) ? "Esa parte del castillo rival está protegida." : "Conquistar cuesta 2 movimientos.");
+  if (esRival(c, yo) && toca(V.g, x, y, yo)) return decir(porQueNoCae(V, x, y));
   decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
 }
 
@@ -497,7 +511,7 @@ function empiezaTurno(r, aviso = "") {
   if (r.descubierta && meIncumbe(S.turno, r)) levantarNiebla(r.descubierta);
   mapaDelTurno();
   if (S.fin) return;
-  const casillas = r.caballo ? plural(r.caballo.casillas.length + 1) : "";
+  const casillas = r.caballo ? plural(r.caballo.total ?? r.caballo.casillas.length + 1) : "";
   if (S.turno === yo) {
     decir(r.caballo ? `¡Salen tus soldados del caballo! Ganas ${casillas}.`
       : r.apagada ? "Tu niebla se ha disipado."
@@ -882,7 +896,7 @@ $("bPuente").addEventListener("click", () => {
   // Si alguna casilla marcada queda fuera de la vista, se enseña todo
   if (conZoom() && herramienta === "puente" && destinosPuente(vistaDe(S, yo)).some((a) => !seVeCasilla(a.x, a.y))) verTodo();
 });
-$("bCaballo").addEventListener("click", () => elegir("caballo", "Elige una casilla tuya que quieras usar de cebo."));
+$("bCaballo").addEventListener("click", () => elegir("caballo", "Elige de cebo una casilla tuya que el rival pueda conquistar."));
 $("bNiebla").addEventListener("click", () => elegir("niebla", "Elige dónde poner el caldero: una casilla libre junto a tu castillo."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));
 $("bColono").addEventListener("click", () => {

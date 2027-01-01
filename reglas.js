@@ -199,6 +199,8 @@ const copiar = (S) => ({
   niebla: porBando(bandos(S), (k) => copiarNiebla(S.niebla[k])),
   diag: { ...S.diag },
   caballos: { ...S.caballos },
+  firmes: (S.firmes || []).slice(),
+  nuevas: [],
   vistos: porBando(bandos(S), (k) => (S.vistos?.[k] || []).slice()),
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
@@ -319,6 +321,10 @@ const toca = (t, x, y, j) => DIRS.some(([dx, dy]) => t[x + dx]?.[y + dy] === j);
 // ---------------- CAPTURAS Y ZONAS ----------------
 function tomar(S, x, y, j) {
   const cambia = S.g[x][y] !== j;
+  if (cambia) {
+    (S.nuevas ||= []).push(clave(x, y));
+    if (S.firmes) S.firmes = S.firmes.filter((i) => i !== clave(x, y));
+  }
   // En un bosque, si te la quitan lo has visto; si estaba libre, no te enteras
   if (cambia && S.vistos && hayBosque(S, x, y)) {
     S.vistos[j] = S.vistos[j].filter((i) => i % 1000 !== clave(x, y));
@@ -336,6 +342,11 @@ function tomar(S, x, y, j) {
 }
 
 // Como en el juego normal (1+1, 2+2, 3+3), pero una torre solo pierde un nivel por turno
+// Lo ganado atacando (conquista, puente, cima o caballo) no se pierde solo porque el rival ya tuviera
+// castillo a los dos lados: para recuperarlo en línea tiene que poner ahí una casilla nueva.
+// S.firmes son esas casillas; S.nuevas, las que han cambiado de dueño en la jugada en curso
+const afianzar = (S, casillas) => { S.firmes = [...new Set([...(S.firmes || []), ...casillas.map(([x, y]) => clave(x, y))])]; };
+
 function capturarLineas(S, j) {
   let cambios = true;
   while (cambios) {
@@ -351,6 +362,8 @@ function capturarLineas(S, j) {
             if (extremos.some(([a, b]) => S.g[a][b] !== j)) continue;
             if (medio.some(([a, b]) => S.g[a][b] === j || S.g[a][b] === MURO || esCima(S, a, b) ||
               (S.bases && esFija(S, a, b)))) continue; // a la cima solo se sube, y los castillos de partida no caen
+            if (S.firmes?.length && medio.some(([a, b]) => S.firmes.includes(clave(a, b))) &&
+              !extremos.some(([a, b]) => S.nuevas.includes(clave(a, b)))) continue;
 
             let hecho = false;
             for (const [a, b] of medio) {
@@ -566,8 +579,8 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
   if (!V.caballos[j] && puede("caballo", COSTE.caballo)) {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
-        // Ni en el caldero, ni en la esquina, ni en un torreón: los dos últimos no se pueden conquistar
-        if (V.g[x][y] === j && V.h[x][y] === 1 && !esCaldero(V, j, x, y) && !esFija(V, x, y) && !esCima(V, x, y)) {
+        // Ni en el caldero ni en una casilla protegida: si no la pueden conquistar, el cebo no sirve
+        if (V.g[x][y] === j && !protegida(V, x, y) && !esCaldero(V, j, x, y) && !esCima(V, x, y)) {
           lista.push({ t: "caballo", x, y, c: COSTE.caballo });
         }
       }
@@ -582,6 +595,7 @@ function hacer(S, a) {
   const j = S.turno;
   const r = { descubierta: null, fallida: false, camino: null, cima: null, contra: 0 }; // contra: a quién ataca
   S.mov -= a.c;
+  S.nuevas = [];
 
   if (a.t === "colono") {
     const caminos = caminosColono(vistaDe(S, j), j);
@@ -604,6 +618,7 @@ function hacer(S, a) {
     S.caballos[j] = { x: a.x, y: a.y };
   } else if (a.t === "torreon") {
     S.h[a.x][a.y]++;
+    if (S.firmes) S.firmes = S.firmes.filter((i) => i !== clave(a.x, a.y)); // un torreón se desgasta como todos
   } else {
     if (a.t === "puente") S.puenteHecho = true;
     if (a.t === "conquistar" && a.c < COSTE.conquistar) S.emboscada = true;
@@ -619,6 +634,8 @@ function hacer(S, a) {
       // Cómo estaba la ladera, para animar cómo cae
       if (a.t === "cima") r.cima = [[a.x, a.y], ...ladera(a)].map(([x, y]) => [x, y, S.g[x][y], S.h[x][y]]).filter((c) => c[2] !== j && c[2] !== MURO);
       tomar(S, a.x, a.y, j);
+      if (deRival || a.t === "puente") afianzar(S, [[a.x, a.y]]);
+      if (a.t === "cima") afianzar(S, ladera(a).filter(([x, y]) => S.nuevas.includes(clave(x, y))));
       if (r.cima) r.cima = r.cima.filter(([x, y]) => S.g[x][y] === j);
       if (a.t === "niebla") S.niebla[j] = { x: a.x, y: a.y, quedan: TURNOS_NIEBLA, vistas: [] };
       if (a.t === "puente") S.puentes.push({ x: a.desde[0], y: a.desde[1], a: a.x, b: a.y, c: j });
@@ -672,6 +689,7 @@ function asaltar(S, j) {
   const casillas = DIRS.map(([dx, dy]) => [x + dx, y + dy])
     .filter(([a, b]) => S.g[a]?.[b] === contra && !protegida(S, a, b) && !esCima(S, a, b));
   casillas.forEach(([a, b]) => tomar(S, a, b, j));
+  afianzar(S, [[x, y], ...casillas]);
   S.golpe = [];
   capturarLineas(S, j);
   return { x, y, casillas, contra };
@@ -679,15 +697,18 @@ function asaltar(S, j) {
 
 function soltarCaballo(S, j) {
   if (!haPicado(S, j)) return null;
+  const antes = S.g.map((f) => f.slice());
   const r = asaltar(S, j);
   resolver(S, j);
+  // Todo lo que pierde quien picó, también lo que cae después al quedar rodeado
+  r.total = S.g.flat().filter((c, i) => c === j && antes[Math.floor(i / size)][i % size] === r.contra).length;
   return r;
 }
 
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
   const j = siguiente(S);
-  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
+  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false, nuevas: [] });
   const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), apagada: false, contra: 0 };
   const n = S.niebla[j];
   if (n && --n.quedan === 0) {

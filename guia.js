@@ -33,7 +33,7 @@ function minijuego(filas, extra = {}) {
 
 const GUIA = [
   { nombre: "Conquistar", cuando: "siempre", coste: `${num(COSTE.conquistar)} mov. o gratis`, gesto: "Dos formas de quitarle casillas al rival", dibujo: () => minijuego(["ar"]),
-    dato: `<b>1. Abrir brecha (${num(COSTE.conquistar)} movimientos):</b> pulsa una casilla rival pegada a la tuya. No se puede si es un torreón o si tiene castillo suyo a los dos lados, arriba y abajo o izquierda y derecha. En el borde y junto al agua le bastan dos casillas suyas al lado.<br>
+    dato: `<b>1. Abrir brecha (${num(COSTE.conquistar)} movimientos):</b> pulsa una casilla rival pegada a la tuya. No se puede si es un torreón o si tiene castillo suyo a los dos lados, arriba y abajo o izquierda y derecha. En el borde y junto al agua le bastan dos casillas suyas al lado. Lo que conquistas es tuyo hasta que el rival vuelva a atacarlo.<br>
       <b>2. Encerrarla (gratis):</b> si queda en línea recta entre dos tuyas, cae sola, aunque esté protegida. Para llevarte 2 seguidas necesitas 2 tuyas a cada lado; para 3, 3. A un torreón solo le quita el refuerzo.`,
     pasos: [["1. Pulsa una casilla rival pegada a la tuya", ["...rr", ".aarr", "....."]], [`Pagas ${num(COSTE.conquistar)} y es tuya`, ["...rr", ".aaar", "....."]],
       ["Así no: el rival la sujeta por arriba y por abajo", ["...r.", ".aar.", "...r."]],
@@ -62,7 +62,7 @@ const GUIA = [
     dato: `Llega a ${RADIO_NIEBLA} casillas del caldero y dura ${TURNOS_NIEBLA} turnos. El rival solo ve nubes y sus propias casillas. Se apaga antes si conquista el caldero. Una activa por jugador.`,
     pasos: [["Pones el caldero junto a tu castillo", ["a...r", "aN..r", "a...r"]], ["El rival solo ve nubes", ["???.r", "????r", "???.r"]], ["Si choca con tu castillo, pierde el movimiento", ["???.r", "??arr", "???.r"]], ["Al apagarse, se ve todo", ["a...r", "aaarr", "a...r"]]] },
   { nombre: "Caballo de Troya", coste: `${num(COSTE.caballo)} mov.`, gesto: "Botón Caballo y una casilla tuya", icono: ["H"],
-    dato: "Solo lo ves tú. Al empezar tu turno recuperas la casilla y las rivales de al lado que no estén protegidas. Uno escondido por jugador.",
+    dato: "Solo lo ves tú. Tiene que ir en una casilla sin proteger, para que el rival pueda picar. Al empezar tu turno recuperas la casilla y las rivales de al lado que no estén protegidas. Uno escondido por jugador.",
     pasos: [["Escóndelo en una casilla que quieras perder", ["..r..", "aaHrr", "....."]], ["El rival la conquista sin sospechar", ["..r..", "aahrr", "....."]], ["En tu turno se abre y saltan los soldados", ["..r..", "aarrr", "....."], { asalto: [[1, 2], [0, 2], [1, 3]] }], ["Recuperas la casilla y las de al lado", ["..a..", "aaaar", "....."]]] },
   { nombre: "Colono", coste: `${num(COSTE.colono)} mov.`, gesto: "Botón Colono: sale solo", icono: null,
     dato: "Funda una aldea en una casilla libre al azar a la que pueda llegar andando. El agua y el castillo rival le cortan el paso. Uno por turno.",
