@@ -15,7 +15,7 @@ const PESOS = { zapadores: 0.7, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1
 
 function valorar(S, j) {
   let nota = 0, dif = 0, libres = 0;
-  const dist = { 1: Array(100).fill(99), 2: Array(100).fill(99) };
+  const dist = { 1: Array(size * size).fill(99), 2: Array(size * size).fill(99) };
   const cola = { 1: [], 2: [] };
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
@@ -55,7 +55,7 @@ function valorar(S, j) {
       }
     }
   }
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < size * size; i++) {
     if (S.g[Math.floor(i / size)][i % size] !== 0) continue;
     nota += 0.6 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0);
   }

@@ -61,20 +61,33 @@ body.turno-2 {
 
 /* 🔹 TABLERO: 10 columnas sobre una tarjeta blanca. Las casillas solo recogen los
    toques; el dibujo está en #castillos, debajo */
-#tablero {
+#mapa {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  grid-template-rows: repeat(10, 1fr);
-
   width: 95vmin;
   height: 95vmin;
   margin: 10px auto 14px;
-  padding: 11px;
-
   background-color: var(--tarjeta);
   border-radius: 16px;
 }
+
+#tablero {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--lado, 10), 1fr);
+  grid-template-rows: repeat(var(--lado, 10), 1fr);
+  width: 100%;
+  height: 100%;
+  padding: 11px;
+  transform-origin: 0 0;
+}
+
+/* Mapas grandes: se mueven con un dedo y se amplían con dos (mapa.js) */
+#mapa.amplio { overflow: hidden; touch-action: none; }
+#mapa.amplio .celda { touch-action: none; border-radius: 4px; }
+#mapa.moviendo .celda:active { background: none; }
+#tablero.suave { transition: transform 0.35s ease-out; }
+#pie { display: flex; align-items: center; gap: 10px; width: 95vmin; margin: 8px auto; }
+#btnVista { flex: none; min-height: 44px; padding: 6px 14px; font-size: 14px; font-weight: bold; }
 
 .celda {
   position: relative;
@@ -210,7 +223,7 @@ input:focus-visible {
 #mecanicas button:disabled { background: var(--neutra); color: var(--texto-suave); cursor: default; }
 #mecanicas button:disabled .dibujo { filter: grayscale(1); opacity: 0.5; }
 #mecanicas button[aria-pressed="true"] .pico { animation: picar 0.55s ease-in-out infinite alternate; transform-origin: 24px 22px; }
-#mensaje { min-height: 44px; margin: 8px auto; width: 95vmin; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+#mensaje { flex: 1; min-height: 44px; font-size: 15px; display: flex; align-items: center; justify-content: center; }
 #tiempoTexto { min-width: 48px; }
 #tiempoTexto.prisa { color: #b3261e; }
 #guia { width: 95vmin; margin: 14px auto 24px; text-align: left; }
@@ -295,7 +308,6 @@ body.inicio { padding: 0; background-color: #234a96; }
 .interruptores button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
 .interruptores button[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.55; }
 .interruptores button:disabled { cursor: default; }
-.interruptores [data-opcion="cimas"] { grid-column: span 2; }
 .interruptores img { height: 34px; }
 .interruptores [data-opcion="agua"] img { height: 25px; }
 

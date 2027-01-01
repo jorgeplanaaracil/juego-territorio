@@ -16,7 +16,7 @@ const COSTE = {
   niebla: 1.5,
   zapadores: 2,
   torreon: 1,    // subir de altura 1 a 2
-  puente: 2,
+  puente: 3,
   colono: 1,
   caballo: 3,
   cima: 3
@@ -24,7 +24,7 @@ const COSTE = {
 const RADIO_NIEBLA = 2;  // casillas en recto desde el caldero: un rombo de 13
 const TURNOS_NIEBLA = 4; // turnos de su dueño
 const MOVIMIENTOS = 5;
-const size = 10;
+let size = 10; // lado del tablero; en juego.js lo pone usarTablero() según la partida
 const MURO = 3;
 
 // ---------------- MODELOS DE TABLERO ----------------
@@ -52,11 +52,12 @@ const azar = (n) => Math.floor(Math.random() * n);
 // Muros al azar: tramos de 1 a 3 casillas, cada uno con su gemelo girado 180°
 // para que el tablero sea igual visto desde las dos esquinas.
 function crearMuros(cimas = []) {
-  const objetivo = cimas.length ? 6 + 2 * azar(3) : 10 + 2 * azar(4); // 10-16 casillas; con cimas, 6-10
+  const veces = size * size / 100; // en mapas grandes, más agua en proporción
+  const objetivo = 2 * Math.round(veces * (cimas.length ? 3 + azar(3) : 5 + azar(4))); // en 10×10: 10-16 casillas; con cimas, 6-10
   let t = gridVacio();
   let puestas = 0;
 
-  for (let intento = 0; intento < 300 && puestas < objetivo; intento++) {
+  for (let intento = 0; intento < 300 * veces && puestas < objetivo; intento++) {
     const prueba = structuredClone(t);
     let x = azar(size);
     let y = azar(size);
@@ -84,12 +85,17 @@ function crearMuros(cimas = []) {
 
 // Dos cimas gemelas, cada una a la misma distancia de un castillo que la otra del otro.
 // Entre las dos laderas queda siempre hueco, y ninguna toca las bases
+// En los mapas grandes hay otra en el centro, a la misma distancia de los dos
 function crearCimas() {
+  const medio = (size - 1) / 2;
+  const central = size > 10 && Number.isInteger(medio) ? [{ x: medio, y: medio }] : [];
+  const separadas = (x, y, a, b) => Math.max(Math.abs(x - a), Math.abs(y - b)) >= 4;
   for (;;) {
     const x = 2 + azar(size - 4), y = 1 + azar(size - 2);
     const [a, b] = [size - 1 - x, size - 1 - y];
-    if (x + y < 6 || x + y > 9 || Math.max(Math.abs(x - a), Math.abs(y - b)) < 4) continue;
-    return [{ x, y }, { x: a, y: b }];
+    if (x + y < 0.6 * size || x + y > size - 1 || !separadas(x, y, a, b)) continue;
+    if (central.length > 0 && !separadas(x, y, medio, medio)) continue;
+    return [{ x, y }, { x: a, y: b }, ...central];
   }
 }
 
@@ -131,7 +137,17 @@ const dentro = (x, y) => x >= 0 && x < size && y >= 0 && y < size;
 const esEsquina = (x, y) => (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
 const clave = (x, y) => x * size + y;
 
-function nuevaPartida(modelo, mecanicas, conCimas = false) {
+function nuevaPartida(modelo, mecanicas, conCimas = false, lado = 10) {
+  const antes = size; // la partida que se está viendo puede ser de otro tamaño
+  size = lado;
+  try {
+    return crearPartida(modelo, mecanicas, conCimas);
+  } finally {
+    size = antes;
+  }
+}
+
+function crearPartida(modelo, mecanicas, conCimas) {
   const cimas = conCimas ? crearCimas() : [];
   return {
     modelo,                                          // "clasico" o "muros" (con agua)

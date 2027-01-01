@@ -38,22 +38,31 @@ const esMiMomento = () => modo !== null && fase === "juego" && S.turno === yo &&
 
 // ---------------- PINTAR ----------------
 const celdas = [];
-for (let i = 0; i < size * size; i++) {
-  const c = document.createElement("div");
-  c.className = "celda";
-  c.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    pulsar(Math.floor(i / size), i % size);
-  });
-  $("tablero").appendChild(c);
-  celdas.push(c);
-}
-$("tablero").addEventListener("animationend", (e) => e.target.classList.remove("impacto"));
-
 const capa = document.createElement("div");
 capa.id = "castillos";
-capa.innerHTML = svgCastillos(size, size, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="obra"></g><g id="nieblaMia"></g><g id="nieblaRival"></g><g id="soplo"></g>`);
-$("tablero").appendChild(capa);
+$("tablero").addEventListener("animationend", (e) => e.target.classList.remove("impacto"));
+
+// Prepara las casillas para un tablero de este lado
+function usarTablero(lado) {
+  size = lado;
+  if (celdas.length === lado * lado) return;
+  celdas.length = 0;
+  $("tablero").innerHTML = "";
+  $("tablero").style.setProperty("--lado", lado);
+  for (let i = 0; i < lado * lado; i++) {
+    const c = document.createElement("div");
+    c.className = "celda";
+    c.addEventListener("pointerdown", (e) => {
+      if (conZoom()) return; // en los mapas grandes se juega al levantar el dedo: ver mapa.js
+      e.preventDefault();
+      pulsar(Math.floor(i / size), i % size);
+    });
+    $("tablero").appendChild(c);
+    celdas.push(c);
+  }
+  capa.innerHTML = svgCastillos(lado, lado, `<defs>${DEFINICIONES}</defs><g id="agua"></g><g id="escena"></g><g id="obra"></g><g id="nieblaMia"></g><g id="nieblaRival"></g><g id="soplo"></g>`);
+  $("tablero").appendChild(capa);
+}
 
 function pintar(opciones = {}) {
   if (!S) return;
@@ -426,7 +435,12 @@ async function ejecutar(a) {
   const r = hacer(S, a);
   turnStart += msJugada(a, r);
   enviar({ t: "jugada", quien, a, r });
+  // Tu colono puede acabar lejos de lo que estás mirando: se ve el mapa entero mientras camina
+  const volver = quien === yo && r.camino && conZoom() && vista.e > 1.05 ? { ...vista } : null;
+  if (volver) verTodo();
   const sigue = await animarJugada(quien, a, r);
+  if (S.fin) mapaDelTurno();
+  else if (volver && sigue) irAVista(volver);
   return sigue ? r : { ...r, anulada: true };
 }
 
@@ -447,6 +461,7 @@ function empiezaTurno(r, aviso = "") {
   if (modo === "maquina") ocupado = S.turno !== yo && !S.fin;
   pintar();
   if (r.descubierta) levantarNiebla(r.descubierta);
+  mapaDelTurno();
   if (S.fin) return;
   const casillas = r.caballo ? plural(r.caballo.casillas.length + 1) : "";
   if (S.turno === yo) {
@@ -604,7 +619,7 @@ window.juego = {
     jugadores = sala.jugadores || {};
     if (n === -1) {
       cargar(sala);
-      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, S.g.length > 10);
       return;
     }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
@@ -641,6 +656,8 @@ function salir() {
 // ---------------- EMPEZAR ----------------
 // Deja la pantalla lista para lo que haya en S y en fase
 function prepararPantalla(otroTablero) {
+  const cambiaLado = celdas.length !== S.g.length ** 2;
+  usarTablero(S.g.length);
   herramienta = apuntando = pintado = null;
   if (!S.fin) {
     finalAvisado = false;
@@ -649,12 +666,13 @@ function prepararPantalla(otroTablero) {
   restante = segundosTurno() * 1000;
   relojEnMarcha = false;
   $("obra").innerHTML = "";
-  if (otroTablero) $("agua").innerHTML = dibujarAgua(S.g);
+  if (otroTablero || cambiaLado) $("agua").innerHTML = dibujarAgua(S.g);
   // En las casillas en alto, el sitio donde se toca sube con el dibujo
   celdas.forEach((c, i) => { c.style.marginTop = `${-altoDe(S, Math.floor(i / size), i % size) * 100 / Z}%`; });
   celdas.forEach((c) => c.classList.remove("impacto"));
   decir("");
   pintar();
+  prepararMapa();
 }
 
 function saludar() {
@@ -788,7 +806,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0), "juego"); });
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length), "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------
@@ -803,6 +821,10 @@ function elegir(h, texto) {
 
 $("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casilla tuya quieres reforzar."));
 $("bPuente").addEventListener("click", () => elegir("puente", "Elige dónde acaba el puente: son las casillas marcadas."));
+$("bPuente").addEventListener("click", () => {
+  // Si alguna casilla marcada queda fuera de la vista, se enseña todo
+  if (conZoom() && herramienta === "puente" && destinosPuente(vistaDe(S, yo)).some((a) => !seVeCasilla(a.x, a.y))) verTodo();
+});
 $("bCaballo").addEventListener("click", () => elegir("caballo", "Elige una casilla tuya que quieras usar de cebo."));
 $("bNiebla").addEventListener("click", () => elegir("niebla", "Elige dónde poner el caldero: una casilla libre junto a tu castillo."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));

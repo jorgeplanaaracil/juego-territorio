@@ -6,17 +6,20 @@ let conectando = false;
 let aviso = "";
 
 // Lo que se elige en la portada; se recuerda para la próxima vez
-// Las cimas, de momento, solo se pueden elegir en la página de prueba
+// Las cimas y el mapa grande, de momento, solo se pueden elegir en la página de prueba
 const HAY_CIMAS = document.querySelector("[data-opcion=cimas]") !== null;
-let opciones = { agua: true, mecanicas: true, cimas: true };
+const HAY_GRANDE = document.querySelector("[data-opcion=grande]") !== null;
+const LADO_GRANDE = 15;
+let opciones = { agua: true, mecanicas: true, cimas: true, grande: true };
 try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones")) }; } catch { /* sin guardar */ }
 
-function recordarOpciones(agua, mecanicas, cimas = opciones.cimas) {
-  opciones = { agua, mecanicas, cimas };
+function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande) {
+  opciones = { agua, mecanicas, cimas, grande };
   try { localStorage.setItem("territorio-opciones", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
-const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas, HAY_CIMAS && opciones.cimas);
+const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
+  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10);
 
 function avisar(texto) {
   aviso = texto;
@@ -54,10 +57,11 @@ function pintarSala() {
   const agua = modo === "online" && yo === 2 ? S.modelo === "muros" : opciones.agua;
   const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
   const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
+  const grande = modo === "online" && yo === 2 ? S.g.length > 10 : HAY_GRANDE && opciones.grande;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
-    const si = { agua, mecanicas, cimas }[b.dataset.opcion];
+    const si = { agua, mecanicas, cimas, grande }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);
-    b.querySelector("span").innerText = `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
+    b.querySelector("span").innerText = b.dataset.opcion === "grande" ? `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
     b.disabled = conectando || (modo === "online" && yo === 2);
   });
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
@@ -177,7 +181,7 @@ document.querySelectorAll("[data-opcion]").forEach((b) => b.addEventListener("cl
   if (modo !== null && !puedoPreparar()) return;
   const cual = b.dataset.opcion;
   const nuevas = { ...opciones, [cual]: !opciones[cual] };
-  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas);
+  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande);
   dibujarMuestra();
   if (modo === null) return pintarSala();
   poner(partidaElegida(), "sala");
