@@ -2,7 +2,7 @@
 // Valen para todos los modos: online, contra la máquina, con mecánicas o sin ellas.
 // No toca la página: solo calcula. Mecánicas:
 //   torreon    casilla reforzada: no se puede conquistar
-//   grua       el constructor, que va sobre un torreón y tiende puentes
+//   puente     cruza el agua o una casilla del rival, desde una casilla normal del castillo
 //   zapadores  avanzan solos en diagonal
 //   niebla     un caldero que oculta lo que hay a su alrededor
 //   caballo    cebo: si el rival lo conquista, al turno siguiente salen los soldados
@@ -16,8 +16,7 @@ const COSTE = {
   niebla: 1.5,
   zapadores: 2,
   torreon: 1,    // subir de altura 1 a 2
-  grua: 0,  // gratis, pero necesita un torreón (altura 2 a 3)
-  puente: 1,
+  puente: 2,
   colono: 1,
   caballo: 3,
   cima: 3
@@ -139,7 +138,7 @@ function nuevaPartida(modelo, mecanicas, conCimas = false) {
     mecanicas: Boolean(mecanicas),
     cimas,                                           // [{ x, y }]
     g: crearGridInicial(modelo, cimas),              // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
-    h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon, 3 grua
+    h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon
     niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
     diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
     golpe: [],                                       // torres ya golpeadas en este turno
@@ -147,7 +146,7 @@ function nuevaPartida(modelo, mecanicas, conCimas = false) {
     mov: MOVIMIENTOS,
     puenteHecho: false,
     colonoUsado: false,
-    puentes: [],                                     // { x, y } torreón, { a, b } otro lado, c dueño
+    puentes: [],                                     // { x, y } de dónde sale, { a, b } dónde acaba, c dueño
     caballos: { 1: null, 2: null },                  // cebo de cada jugador: { x, y }
     aldeas: [],                                      // casillas fundadas por colonos
     rastro: [],                                      // camino de los zapadores, casilla a casilla
@@ -373,10 +372,13 @@ function asignarSeguras(S) {
 }
 
 // ---------------- JUGADAS ----------------
+// Un puente no sale de un torreón, y solo tiene sentido sobre agua o sobre castillo rival
 function finalesPuente(S, x, y) {
   const j = S.g[x][y];
+  if (S.h[x][y] >= 2) return [];
   return DIRS.map(([dx, dy]) => [x + 2 * dx, y + 2 * dy]).filter(([a, b]) =>
-    dentro(a, b) && !esCima(S, a, b) && !esCima(S, (x + a) / 2, (y + b) / 2) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
+    dentro(a, b) && !esCima(S, a, b) && !esCima(S, (x + a) / 2, (y + b) / 2) &&
+    [MURO, 3 - j].includes(S.g[(x + a) / 2][(y + b) / 2]) && S.g[a][b] !== MURO && S.g[a][b] !== j &&
     (S.g[a][b] === 0 || !protegida(S, a, b)));
 }
 
@@ -453,8 +455,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
       } else if (c === j) {
         const cebo = V.caballos[j]?.x === x && V.caballos[j]?.y === y;
         if (V.h[x][y] === 1 && !cebo && !esCaldero(V, j, x, y) && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
-        if (V.h[x][y] === 2 && puede("grua", COSTE.grua)) lista.push({ t: "grua", x, y, c: COSTE.grua });
-        if (V.h[x][y] === 3 && !V.puenteHecho && puede("grua", COSTE.puente)) {
+        if (!V.puenteHecho && puede("puente", COSTE.puente)) {
           for (const [a, b] of finalesPuente(V, x, y)) lista.push({ t: "puente", x: a, y: b, desde: [x, y], c: COSTE.puente });
         }
       }
@@ -498,7 +499,7 @@ function hacer(S, a) {
     }
   } else if (a.t === "caballo") {
     S.caballos[j] = { x: a.x, y: a.y };
-  } else if (a.t === "torreon" || a.t === "grua") {
+  } else if (a.t === "torreon") {
     S.h[a.x][a.y]++;
   } else {
     if (a.t === "puente") S.puenteHecho = true;
@@ -537,15 +538,16 @@ function resolver(S, j, seguras = true) {
   }
   // Un puente cae si se pierde un extremo; el camino, si se pierde una de sus casillas
   const unidas = (p) => S.g[p.x][p.y] === p.c && S.g[p.a][p.b] === p.c;
-  S.puentes = S.puentes.filter((p) => unidas(p) && S.h[p.x][p.y] >= 2);
+  S.puentes = S.puentes.filter(unidas);
   S.rastro = S.rastro.filter(unidas);
   S.aldeas = S.aldeas.filter((v) => S.g[v.x][v.y] === v.c);
 
   if (!S.g.some((f) => f.includes(0))) {
     // Última jugada: si alguien ha picado, los soldados salen antes de contar
     S.ultimoCaballo = null;
+    const antes = { g: S.g.map((f) => f.slice()), h: S.h.map((f) => f.slice()) }; // para poder animarlo
     for (const k of [1, 2]) {
-      if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, ...asaltar(S, k) };
+      if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, antes, ...asaltar(S, k) };
     }
     S.fin = true;
     S.niebla = { 1: null, 2: null };

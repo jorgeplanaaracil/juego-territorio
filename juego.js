@@ -18,7 +18,7 @@ let S = null;            // partida (ver nuevaPartida en reglas.js)
 let nivel = "normal";    // dificultad de la máquina
 let jugadores = {};      // online: { A: { id, online }, B: ... }
 
-let herramienta = null;  // null, "torreon", "grua", "zapadores", "caballo" o "niebla"
+let herramienta = null;  // null, "torreon", "puente", "zapadores", "caballo" o "niebla"
 let apuntando = null;    // { x, y, tipo, destinos }
 let ocupado = false;     // hay una animación o juega la máquina
 let partida = 0;         // cambia en cada partida: corta lo que quede de la anterior
@@ -61,6 +61,8 @@ function pintar(opciones = {}) {
   const cambiadas = [];
   let robo = false;
   const cuenta = [0, 0, 0, 0];
+  const marcadas = apuntando ? apuntando.destinos
+    : herramienta === "puente" && esMiMomento() ? destinosPuente(V).map((a) => [a.x, a.y]) : [];
 
   celdas.forEach((el, i) => {
     const x = Math.floor(i / size), y = i % size, c = V.g[x][y];
@@ -68,7 +70,7 @@ function pintar(opciones = {}) {
     const impacto = el.classList.contains("impacto");
     el.className = "celda" + (impacto ? " impacto" : "") +
       (apuntando && apuntando.x === x && apuntando.y === y ? " elegida" : "") +
-      (apuntando?.destinos.some((d) => d[0] === x && d[1] === y) ? " objetivo" : "");
+      (marcadas.some((d) => d[0] === x && d[1] === y) ? " objetivo" : "");
 
     // Al irse la niebla aparecen casillas que ya estaban: eso no es una captura
     if (pintado && c !== 0 && c !== MURO && pintado[i] !== c && !pintadoVelo[i]) {
@@ -109,9 +111,8 @@ function pintar(opciones = {}) {
   if (!S.mecanicas) return;
   const mio = esMiMomento();
   const alturas = V.g.flatMap((f, x) => f.map((c, y) => (c === yo ? V.h[x][y] : 0)));
-  const puedeGrua = alturas.includes(2) || (alturas.includes(3) && !S.puenteHecho);
   boton("bTorreon", COSTE.torreon, mio && alturas.includes(1), herramienta === "torreon");
-  boton("bConstructor", COSTE.puente, mio && puedeGrua, herramienta === "grua");
+  boton("bPuente", COSTE.puente, mio && destinosPuente(V).length > 0, herramienta === "puente");
   boton("bZapadores", COSTE.zapadores, mio && !S.diag[yo], herramienta === "zapadores");
   boton("bNiebla", COSTE.niebla, mio && !S.niebla[yo], herramienta === "niebla");
   boton("bCaballo", COSTE.caballo, mio && !S.caballos[yo] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
@@ -135,7 +136,7 @@ function pulsar(x, y) {
   const de = (t) => lista.find((a) => a.t === t);
 
   if (apuntando) {
-    const { tipo, destinos } = apuntando;
+    const { destinos } = apuntando;
     const desde = [apuntando.x, apuntando.y];
     const ok = destinos.some((d) => d[0] === x && d[1] === y);
     apuntando = null;
@@ -143,7 +144,6 @@ function pulsar(x, y) {
       decir("Cancelado.");
       return pintar();
     }
-    if (tipo === "puente") return mover({ t: "puente", x, y, desde, c: COSTE.puente });
     herramienta = null;
     return mover({ t: "zapadores", x: desde[0], y: desde[1], dx: x - desde[0], dy: y - desde[1], c: COSTE.zapadores });
   }
@@ -153,10 +153,13 @@ function pulsar(x, y) {
     herramienta = null;
     return mover(de("torreon"));
   }
-  if (herramienta === "grua" && !(V.g[x][y] === yo && V.h[x][y] === 3)) {
-    if (!de("grua")) return decir("El constructor va sobre un torreón tuyo.");
+  if (herramienta === "puente") {
+    const posibles = destinosPuente(V).filter((a) => a.x === x && a.y === y);
+    if (posibles.length === 0) return decir("Elige una de las casillas marcadas.");
     herramienta = null;
-    return mover(de("grua"));
+    // Si se llega desde varios sitios, mejor por encima del rival que por encima del agua
+    const sobreRival = (a) => V.g[(a.x + a.desde[0]) / 2][(a.y + a.desde[1]) / 2] === 3 - yo;
+    return mover(posibles.find(sobreRival) || posibles[0]);
   }
   if (herramienta === "caballo") {
     if (!de("caballo")) return decir("Elige una casilla tuya normal: ni torreón, ni esquina, ni el caldero.");
@@ -176,10 +179,7 @@ function pulsar(x, y) {
     return pintar();
   }
 
-  const c = V.g[x][y], h = V.h[x][y];
-  if (herramienta === "grua" && c === yo && h === 3) {
-    return apuntarPuente(x, y);
-  }
+  const c = V.g[x][y];
   const a = de("expandir") || de("conquistar") || de("cima");
   if (a) return mover(a);
   if (esCima(V, x, y) && c !== yo) {
@@ -190,23 +190,14 @@ function pulsar(x, y) {
   decir(c === yo ? (S.mecanicas ? "Ya es tuya. Para mejorarla, elige antes una mecánica." : "Ya es tuya.") : "No toca tu castillo.");
 }
 
-// Pregunta hacia dónde va el puente, si se puede tender
-function apuntarPuente(x, y) {
-  if (S.puenteHecho) return decir("Solo un puente por turno.");
-  if (S.mov < COSTE.puente) return decir("No te quedan movimientos para el puente.");
-  const destinos = finalesPuente(vistaDe(S, yo), x, y);
-  if (destinos.length === 0) return decir("Desde aquí no hay dónde apoyar un puente.");
-  herramienta = null;
-  apuntando = { x, y, tipo: "puente", destinos };
-  decir("¿Hacia dónde tiendes el puente? Elige una casilla marcada.");
-  pintar();
-}
+// Todos los puentes que se pueden tender ahora
+const destinosPuente = (V) => jugadas(V).filter((a) => a.t === "puente");
 
 // Lo que se dice tras una jugada tuya
 const HECHO = {
   expandir: "", conquistar: "Has abierto brecha.", cima: "¡La cima es tuya, y con ella toda la ladera!", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
-  grua: "Constructor listo.", puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
+  puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
   caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
 };
 
@@ -217,7 +208,6 @@ async function mover(a) {
     : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : HECHO[a.t]);
   if (S.fin || S.turno !== yo) return;
   if (S.mov < 1) terminarTurno();
-  else if (a.t === "grua") apuntarPuente(a.x, a.y);
 }
 
 // ---------------- ANIMACIONES ----------------
@@ -363,23 +353,41 @@ function destello([x, y]) {
 // Anima una jugada ya hecha en S. Devuelve false si mientras tanto se corta la partida
 async function animarJugada(quien, a, r) {
   const esta = partida;
-  if (!sinMovimiento && msJugada(a, r) > 0) {
+  const ultimo = sinMovimiento ? null : S.fin && S.ultimoCaballo;
+  if (ultimo || (!sinMovimiento && msJugada(a, r) > 0)) {
     const antes = ocupado;
+    const final = S;
     ocupado = true;
+    if (ultimo) S = antesDelCaballo(final);
     if (r.cima) {
       await animarCima(r.cima);
     } else if (r.camino) {
       await viajeColono(quien, r.camino, !r.descubierta);
-    } else {
-      pintar({ puenteNuevo: S.puentes[S.puentes.length - 1] }); // el levadizo baja
+    } else if (a.t === "puente" && !r.descubierta && !r.fallida) {
+      pintar({ puenteNuevo: S.puentes[S.puentes.length - 1] }); // baja poco a poco
       await espera(650);
     }
     if (esta !== partida) return false;
+    if (ultimo) {
+      pintar();
+      await espera(300);
+      if (esta === partida) await abrirCaballo(ultimo.jugador);
+      if (esta !== partida) return false;
+      S = final;
+    }
     ocupado = antes;
   }
   pintar();
   if (r.descubierta) levantarNiebla(r.descubierta);
   return true;
+}
+
+// Cómo estaba el tablero cuando acabó la partida, justo antes de que salieran los soldados
+function antesDelCaballo(final) {
+  const { jugador, x, y, antes } = final.ultimoCaballo;
+  const T = copiar({ ...final, g: antes.g, h: antes.h, fin: false });
+  T.caballos[jugador] = { x, y };
+  return T;
 }
 
 // Anima el paso de S a "nueva": sale el caballo, avanzan los zapadores
@@ -400,6 +408,11 @@ async function animarCambio(nueva, r) {
   const llega = r.crecida || r.descubierta;
   if (llega && S.diag[j] && !sinMovimiento) {
     await avanzarZapadores(j, S.diag[j], ...llega);
+    if (esta !== partida) return false;
+  }
+  if (nueva.fin && nueva.ultimoCaballo && !r.caballo && !sinMovimiento) {
+    S = antesDelCaballo(nueva);
+    await abrirCaballo(nueva.ultimoCaballo.jugador);
     if (esta !== partida) return false;
   }
   S = nueva;
@@ -458,7 +471,7 @@ function contarJugada(a, r) {
   if (vistaDe(S, yo).velo[x][y]) return `${quien} ha hecho algo dentro de la niebla…`;
   return {
     expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
-    torreon: `${quien} levanta un torreón.`, grua: `${quien} prepara un constructor.`, puente: `¡${quien} tiende un puente!`,
+    torreon: `${quien} levanta un torreón.`, puente: `¡${quien} tiende un puente!`,
     colono: `${quien} funda una aldea.`, caballo: `${quien} ha hecho algo a escondidas…`
   }[a.t];
 }
@@ -789,7 +802,7 @@ function elegir(h, texto) {
 }
 
 $("bTorreon").addEventListener("click", () => elegir("torreon", "Elige qué casilla tuya quieres reforzar."));
-$("bConstructor").addEventListener("click", () => elegir("grua", "Elige un torreón para poner el constructor, o un constructor para tender un puente."));
+$("bPuente").addEventListener("click", () => elegir("puente", "Elige dónde acaba el puente: son las casillas marcadas."));
 $("bCaballo").addEventListener("click", () => elegir("caballo", "Elige una casilla tuya que quieras usar de cebo."));
 $("bNiebla").addEventListener("click", () => elegir("niebla", "Elige dónde poner el caldero: una casilla libre junto a tu castillo."));
 $("bZapadores").addEventListener("click", () => elegir("zapadores", "Elige de dónde salen los zapadores."));

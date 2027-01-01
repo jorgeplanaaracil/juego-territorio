@@ -1,13 +1,13 @@
 // ==================== GUÍA ANIMADA DE LAS MECÁNICAS ====================
 // Cada fotograma: 3 filas de 5 casillas y su explicación, dibujado igual que el juego.
-// a tuya, r rival, # agua, N caldero con su niebla, ? tapada por niebla rival, T torreón, C constructor, Z zapadores, H caballo escondido,
+// a tuya, r rival, # agua, N caldero con su niebla, ? tapada por niebla rival, T torreón, Z zapadores, H caballo escondido,
 // h caballo ya conquistado por el rival, A aldea, c colono andando
 const pasoHecho = (x, y, a, b) => ({ x, y, a, b, c: 1 });
 function minijuego(filas, extra = {}) {
   const celda = (f) => filas.map((fila) => [...fila].map(f));
   const V = {
-    g: celda((c) => ("aNTCZAH".includes(c) ? 1 : "rh".includes(c) ? 2 : c === "#" ? MURO : 0)),
-    h: celda((c) => (c === "T" ? 2 : c === "C" ? 3 : 1)),
+    g: celda((c) => ("aNTZAH".includes(c) ? 1 : "rh".includes(c) ? 2 : c === "#" ? MURO : 0)),
+    h: celda((c) => (c === "T" ? 2 : 1)),
     velo: celda((c) => (c === "?" ? 1 : 0)),
     niebla: { 1: null, 2: null },
     diag: { 1: null, 2: null }, puentes: [], rastro: [], aldeas: [], caballos: { 1: null, 2: null }, ...extra
@@ -22,6 +22,12 @@ function minijuego(filas, extra = {}) {
   filas.forEach((f, x) => {
     if (f.includes("c")) dibujo += `<g transform="translate(${f.indexOf("c") * Z + 20} ${x * Z + 20})"><g class="andando">${colono(1, -0.7)}</g></g>`;
   });
+  // El caballo se abre y los soldados saltan a las casillas que recuperan
+  if (extra.asalto) {
+    const [de, ...a] = extra.asalto.map(([x, y]) => centro(x, y));
+    dibujo += `<g transform="translate(${de}) scale(1.1)">${caballoTroya(1, true)}</g>` + a.map(([x, y]) =>
+      `<g transform="translate(${x} ${y}) scale(0.8)"><g class="salta" style="--x: ${(de[0] - x) / 0.8}px; --y: ${(de[1] - y) / 0.8}px">${soldado(1)}</g></g>`).join("");
+  }
   return svgCastillos(filas.length, filas[0].length, dibujo);
 }
 
@@ -32,9 +38,9 @@ const GUIA = [
   { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón y una casilla tuya", icono: ["T"],
     dato: "Refuerza la casilla: nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",
     pasos: [["Una casilla cualquiera se puede perder", [".....", "aaarr", "....."]], ["Elígela y levanta un torreón", [".....", "aaTrr", "....."]], ["El rival ya no puede con ella", ["...rr", "aaTrr", "...rr"]]] },
-  { nombre: "Constructor", coste: `Gratis, ${num(COSTE.puente)} por puente`, gesto: "Botón Constructor y un torreón tuyo", icono: ["C"],
-    dato: "Cruza una casilla en línea recta, sea libre, agua o del rival. Un puente por turno. Cae si te conquistan el otro extremo.",
-    pasos: [["Solo se puede poner en un torreón", ["a....", "aT#..", "a...."]], ["Te pregunta hacia dónde va el puente", ["a....", "aC#..", "a...."]], ["El levadizo baja y ganas el otro lado", ["a....", "aC#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
+  { nombre: "Puente", coste: `${num(COSTE.puente)} mov.`, gesto: "Botón Puente y dónde acaba", icono: null, dibujo: () => PUENTE,
+    dato: "Cruza una casilla de agua o del rival, en línea recta. Sale de cualquier casilla tuya que no sea un torreón. Uno por turno. Cae si pierdes uno de los dos extremos.",
+    pasos: [["El agua te corta el paso", ["a....", "aa#..", "a...."]], ["El puente baja y ganas el otro lado", ["a....", "aa#a.", "a...."], { puentes: [pasoHecho(1, 1, 1, 3)] }], ["Desde ahí sigues avanzando", ["a..a.", "aa#aa", "a..a."], { puentes: [pasoHecho(1, 1, 1, 3)] }]] },
   { nombre: "Zapadores", coste: `${num(COSTE.zapadores)} mov.`, gesto: "Botón Zapadores, casilla y dirección", icono: ["Z"],
     dato: "Avanzan gratis al empezar cada turno tuyo, hasta que choquen o te conquisten su casilla. Un grupo activo por jugador.",
     pasos: [["Elige de dónde salen y hacia dónde", [".....", ".....", "aZ..."]], ["Siguiente turno: cavan una casilla", [".....", "..Z..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2)] }], ["Y otra más, sin gastar nada", ["...Z.", "..a..", "aa..."], { rastro: [pasoHecho(2, 1, 1, 2), pasoHecho(1, 2, 0, 3)] }]] },
@@ -43,13 +49,14 @@ const GUIA = [
     pasos: [["Pones el caldero junto a tu castillo", ["a...r", "aN..r", "a...r"]], ["El rival solo ve nubes", ["???.r", "????r", "???.r"]], ["Si choca con tu castillo, pierde el movimiento", ["???.r", "??arr", "???.r"]], ["Al apagarse, se ve todo", ["a...r", "aaarr", "a...r"]]] },
   { nombre: "Caballo de Troya", coste: `${num(COSTE.caballo)} mov.`, gesto: "Botón Caballo y una casilla tuya", icono: ["H"],
     dato: "Solo lo ves tú. Al empezar tu turno recuperas la casilla y las rivales de al lado que no estén protegidas. Uno escondido por jugador.",
-    pasos: [["Escóndelo en una casilla que quieras perder", ["..r..", "aaHrr", "....."]], ["El rival la conquista sin sospechar", ["..r..", "aahrr", "....."]], ["En tu turno salen los soldados", ["..a..", "aaaar", "....."]]] },
+    pasos: [["Escóndelo en una casilla que quieras perder", ["..r..", "aaHrr", "....."]], ["El rival la conquista sin sospechar", ["..r..", "aahrr", "....."]], ["En tu turno se abre y saltan los soldados", ["..r..", "aarrr", "....."], { asalto: [[1, 2], [0, 2], [1, 3]] }], ["Recuperas la casilla y las de al lado", ["..a..", "aaaar", "....."]]] },
   { nombre: "Colono", coste: `${num(COSTE.colono)} mov.`, gesto: "Botón Colono: sale solo", icono: null,
     dato: "Funda una aldea en una casilla libre al azar a la que pueda llegar andando. El agua y el castillo rival le cortan el paso. Uno por turno.",
     pasos: [["Sale de tu castillo", ["ac...", "a.#..", "a.#.."]], ["Camina por casillas libres", ["a..c.", "a.#..", "a.#.."]], ["Se para donde quiere y funda una aldea", ["a....", "a.#.A", "a.#.."]]] }
 ];
 
 const CALDERO = `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${caldero(1)}<g transform="translate(1 -11) scale(0.95)">${NUBE}</g></svg>`;
+const PUENTE = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dibujarAgua([[MURO]])}<g transform="translate(-1 20) scale(0.72)">${levadizo(1)}</g></svg>`;
 const COLONO = `<svg viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(20 21) scale(1.12)">${colono(1, -0.7)}</g></svg>`;
 
 // Las piezas se dibujan con el color de los Xelvanos; para los Tuejanos se cambian al suyo
@@ -60,7 +67,7 @@ const enMiColor = (dibujo) => (yo === 1 ? dibujo
 function dibujarBotones() {
   const poner = (id, dibujo) => { $(id).querySelector(".dibujo").innerHTML = enMiColor(dibujo); };
   poner("bTorreon", minijuego(["T"]));
-  poner("bConstructor", minijuego(["C"]));
+  poner("bPuente", PUENTE);
   poner("bZapadores", minijuego(["Z"]));
   poner("bNiebla", CALDERO);
   poner("bCaballo", `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${caballoTroya(1)}</svg>`);

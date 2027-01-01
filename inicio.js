@@ -25,7 +25,7 @@ function avisar(texto) {
 
 // ---------------- TABLERO DE MUESTRA ----------------
 const MUESTRA = ["1110002222", "1111000222", "1130033022", "1100330022", "1110030002", "0111000222", "0011100022", "1111000222"];
-const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 3], [5, 3, 2], [2, 8, 2], [6, 8, 3], [4, 2, 2]];
+const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 2], [5, 3, 2], [2, 8, 2], [6, 8, 2], [4, 2, 2]];
 
 function dibujarMuestra() {
   const { agua, mecanicas } = opciones;

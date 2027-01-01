@@ -31,14 +31,6 @@ function torreon(c) {
     rect(8, 8, 24, 24, PALIDO[c], TRAZO[c], 1.4, 2);
 }
 
-// Constructor visto desde arriba. giro: 0 arriba, 90 derecha...
-function constructorPuentes(c, giro) {
-  return `<g transform="rotate(${giro} 20 20)">${circulo(20, 20, 9.5, CLARO[c], TRAZO[c], 2)}
-    ${linea("M20 26V3", TRAZO[c], 7)}${linea("M20 26V3", PALIDO[c], 4)}
-    ${rect(12.5, 23, 15, 6.5, OSCURO[c], TRAZO[c], 1.6, 2)}${rect(10, -3, 20, 7, MADERA, TRAZO[c], 1.6, 1.5)}
-    ${linea("M16.7 -3V4M23.3 -3V4", MADERA_OSCURA, 1.2)}${circulo(20, 19, 3, PIEDRA, TRAZO[c], 1.3)}</g>`;
-}
-
 // Puente levadizo: empieza en 0,0 y va hacia la derecha
 function levadizo(c) {
   let s = "";
@@ -255,9 +247,7 @@ function dibujarCastillos(V, opciones = {}) {
       });
 
       if (V.h[x][y] >= 2) {
-        const p = V.puentes.filter((q) => q.x === x && q.y === y).pop();
-        const giro = p ? (p.a < x ? 0 : p.b > y ? 90 : p.a > x ? 180 : 270) : 45;
-        piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}${V.h[x][y] === 3 ? constructorPuentes(c, giro) : ""}</g>`;
+        piezas += `<g transform="translate(${X} ${Y})">${torreon(c)}</g>`;
       } else if (V.niebla?.[c]?.x === x && V.niebla[c].y === y) {
         piezas += `<g transform="translate(${X + 20} ${Y + 20}) scale(0.9)">${caldero(c, V.niebla[c].quedan)}</g>` +
           circulo(X + 33, Y + 8, 7.5, "#fff", TRAZO[c], 1.5) +

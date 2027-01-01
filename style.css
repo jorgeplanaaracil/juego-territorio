@@ -346,3 +346,6 @@ body.inicio { padding: 0; background-color: #234a96; }
 #niveles img { height: 52px; }
 body.inicio #guia { width: min(calc(100% - 24px), 520px); padding-bottom: 24px; margin-bottom: 0; }
 #btnSala { margin-bottom: 14px; }
+.salta { animation: saltar 0.9s 0.35s cubic-bezier(0.3, 0.8, 0.5, 1) both; }
+@keyframes saltar { from { transform: translate(var(--x), var(--y)) scale(0.35); opacity: 0; } 25% { opacity: 1; } 60% { transform: translate(calc(var(--x) * 0.35), calc(var(--y) * 0.35 - 16px)); } }
+@media (prefers-reduced-motion: reduce) { .salta { animation: none; } }

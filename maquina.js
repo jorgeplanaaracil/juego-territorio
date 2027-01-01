@@ -11,13 +11,12 @@ const NIVELES = {
 const TIEMPO_PENSAR_MS = 500;
 
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { zapadores: 0.7, grua: 4, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3 };
+const PESOS = { zapadores: 0.7, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3 };
 
 function valorar(S, j) {
   let nota = 0, dif = 0, libres = 0;
   const dist = { 1: Array(100).fill(99), 2: Array(100).fill(99) };
   const cola = { 1: [], 2: [] };
-  const torres = { 1: 0, 2: 0 };
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       const c = S.g[x][y];
@@ -26,7 +25,6 @@ function valorar(S, j) {
       dif += c === j ? 1 : -1;
       dist[c][clave(x, y)] = 0;
       cola[c].push([x, y]);
-      if (S.h[x][y] === 3) torres[c] = 1;
       if (S.h[x][y] === 2 && toca(S.g, x, y, 3 - c)) nota += (c === j ? 1 : -1) * PESOS.torreon;
       if (toca(S.g, x, y, 3 - c) && !protegida(S, x, y)) nota += c === j ? -0.45 : 0.25;
     }
@@ -43,7 +41,6 @@ function valorar(S, j) {
       }
     }
     const signo = k === j ? 1 : -1;
-    nota += signo * torres[k] * PESOS.grua * Math.min(1, libres / 30);
     const cebo = S.caballos[k];
     if (cebo && S.g[cebo.x][cebo.y] === k) {
       nota += signo * PESOS.caballo * (toca(S.g, cebo.x, cebo.y, 3 - k) && !protegida(S, cebo.x, cebo.y) ? 1 : 0.15);
@@ -79,7 +76,7 @@ function imaginar(V, a, j) {
     return N;
   }
   if (a.t === "caballo") N.caballos[j] = { x: a.x, y: a.y };
-  else if (a.t === "torreon" || a.t === "grua") N.h[a.x][a.y]++;
+  else if (a.t === "torreon") N.h[a.x][a.y]++;
   else {
     tomar(N, a.x, a.y, j);
     if (a.t === "niebla") N.niebla[j] = { x: a.x, y: a.y, quedan: TURNOS_NIEBLA, vistas: [] };
@@ -106,18 +103,12 @@ function buscarPlanes(S, ancho, limite = Infinity) {
       for (const a of jugadas(nodo.V)) {
         // El caballo solo le interesa donde el rival puede picar
         if (a.t === "caballo" && !(toca(nodo.V.g, a.x, a.y, 3 - j) && !protegida(nodo.V, a.x, a.y))) continue;
-        // Poner un constructor es gratis: con uno por plan basta
-        if (a.c === 0 && nodo.plan.some((b) => b.c === 0)) continue;
         const V = imaginar(nodo.V, a, j);
         const extra = nodo.extra + (a.t === "colono" ? PESOS.colono : 0) + (a.t === "niebla" ? PESOS.niebla : 0);
         const nuevo = { V, plan: [...nodo.plan, a], extra, nota: valorar(V, j) + extra + Math.random() * 0.1 };
         const resto = V.mov * 2;
         if (resto === 0) {
           planes.push(nuevo);
-          continue;
-        }
-        if (resto === m) {
-          nodos.push(nuevo); // no gasta: se sigue pensando en este mismo paso
           continue;
         }
         const id = V.g.join() + V.h.join() + JSON.stringify([V.diag, V.caballos, V.niebla]);
