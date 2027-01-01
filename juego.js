@@ -121,7 +121,7 @@ function pintar(opciones = {}) {
   const mio = esMiMomento();
   const alturas = V.g.flatMap((f, x) => f.map((c, y) => (c === yo ? V.h[x][y] : 0)));
   boton("bTorreon", COSTE.torreon, mio && alturas.includes(1), herramienta === "torreon");
-  boton("bPuente", COSTE.puente, mio && destinosPuente(V).length > 0, herramienta === "puente");
+  boton("bPuente", costePuente(V, yo), mio && destinosPuente(V).length > 0, herramienta === "puente");
   boton("bZapadores", COSTE.zapadores, mio && !S.diag[yo], herramienta === "zapadores");
   boton("bNiebla", COSTE.niebla, mio && !S.niebla[yo], herramienta === "niebla");
   boton("bCaballo", COSTE.caballo, mio && !S.caballos[yo] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
@@ -202,6 +202,17 @@ function pulsar(x, y) {
 // Todos los puentes que se pueden tender ahora
 const destinosPuente = (V) => jugadas(V).filter((a) => a.t === "puente");
 
+// Al ganar o perder un bosque entero cambia lo que cuestan tus puentes
+let teniaMadera = false;
+function avisoMadera() {
+  const tengo = tieneMadera(S, yo);
+  const aviso = tengo === teniaMadera ? "" : tengo
+    ? `¡El bosque es tuyo! Con su madera, tus puentes cuestan ${costePuente(S, yo)}.`
+    : `Has perdido el bosque: tus puentes vuelven a costar ${costePuente(S, yo)}.`;
+  teniaMadera = tengo;
+  return aviso;
+}
+
 // Lo que se dice tras una jugada tuya
 const HECHO = {
   expandir: "", conquistar: "Has abierto brecha.", cima: "¡La cima es tuya, y con ella toda la ladera!", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
@@ -214,7 +225,7 @@ async function mover(a) {
   const r = await ejecutar(a);
   if (r.anulada) return;
   decir(r.descubierta ? "¡Había castillo rival en la niebla! Pierdes el movimiento, pero ya ves esa casilla."
-    : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : HECHO[a.t]);
+    : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : avisoMadera() || HECHO[a.t]);
   if (S.fin || S.turno !== yo) return;
   if (S.mov < 1) terminarTurno();
 }
@@ -514,7 +525,7 @@ async function turnoMaquina() {
     }
     const r = await ejecutar(a);
     if (r.anulada) return;
-    decir(contarJugada(a, r));
+    decir(avisoMadera() || contarJugada(a, r));
     if (r.descubierta || r.fallida) plan = [];
   }
   if (S.fin) {
@@ -578,7 +589,7 @@ async function aplicar(sala) {
     return;
   }
   S = nueva;
-  if (await animarJugada(evento.quien, evento.a, evento.r) && evento.quien !== yo && !S.fin) decir(contarJugada(evento.a, evento.r));
+  if (await animarJugada(evento.quien, evento.a, evento.r) && evento.quien !== yo && !S.fin) decir(avisoMadera() || contarJugada(evento.a, evento.r));
 }
 
 async function vaciarCola() {
@@ -619,7 +630,7 @@ window.juego = {
     jugadores = sala.jugadores || {};
     if (n === -1) {
       cargar(sala);
-      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, S.g.length > 10);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, S.g.length > 10, S.bosques?.length > 0);
       return;
     }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
@@ -665,6 +676,7 @@ function prepararPantalla(otroTablero) {
   }
   restante = segundosTurno() * 1000;
   relojEnMarcha = false;
+  teniaMadera = tieneMadera(S, yo);
   $("obra").innerHTML = "";
   if (otroTablero || cambiaLado) $("agua").innerHTML = dibujarAgua(S.g);
   // En las casillas en alto, el sitio donde se toca sube con el dibujo
@@ -806,7 +818,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length), "juego"); });
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0), "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------

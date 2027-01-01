@@ -104,7 +104,7 @@ function casillasConNiebla(V, jugador) {
   const n = V.niebla[jugador];
   V.g.forEach((fila, x) => fila.forEach((c, y) => {
     // Las nubes suben con la casilla, y un poco más si es la cima
-    const sube = altoDe(V, x, y) + (esCima(V, x, y) ? 6 : 0);
+    const sube = altoDe(V, x, y) + (esCima(V, x, y) ? 6 : hayBosque(V, x, y) ? 9 : 0);
     if (V.velo?.[x][y]) rival.push([x, y, sube]);
     else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y, sube]);
   }));
@@ -134,6 +134,14 @@ function soldado(c) {
     circulo(0, -7, 5.2, "#f3cfa5", TRAZO[c], 1.5) + linea("M-6 -7Q-6 -14 0 -14Q6 -14 6 -7L3 -8.5H-3Z", TRAZO[c], 1.5, PIEDRA) +
     linea("M0 -14V-17", OSCURO[c], 3) + circulo(-7, 3, 4.6, OSCURO[c], TRAZO[c], 1.5);
 }
+
+// ---------------- BOSQUES ----------------
+// Árbol de cubos, con el pie en 0,14: ancho, alto de la pared y fondo de la copa
+const HOJA_CLARA = "#8cc07a", HOJA = "#5f9a5b", HOJA_OSCURA = "#47794a", BORDE_HOJA = "#23402b";
+const arbol = (w, h, f) => rect(-3, 2, 6, 12, "#8a6544", BORDE_HOJA, 1.8, 1) +
+  rect(-w / 2, 2 - h - f, w, h + f, HOJA, BORDE_HOJA, 2.2, 5) + rect(-w / 2 + 1.1, 3.1 - h - f, w - 2.2, f, HOJA_CLARA, "none", 0, 4.5) +
+  linea(`M${-w / 2 + 1} ${3 - h}H${w / 2 - 1}`, HOJA_OSCURA, 1.3);
+const ARBOLEDA = `<g transform="translate(-8 -4)">${arbol(17, 8, 12)}</g><g transform="translate(9 1)">${arbol(18, 11, 12)}</g><g transform="translate(-5 9)">${arbol(15, 7, 10)}</g>`;
 
 // ---------------- CIMAS EN RELIEVE ----------------
 // Cada casilla de la ladera es una columna de altura distinta, y la cima un bloque encima de la más alta
@@ -223,7 +231,8 @@ function dibujarCastillos(V, opciones = {}) {
       };
       if (!deAlguien(c)) {
         if (c === 0 && !sube) {
-          suelo += rect(X + 1.5, Y + 1.5, 37, 37, "#d6dae6", "none", 0, 6) + rect(X + 1.5, Y + 1.5, 37, 33, "#eceef4", "none", 0, 6);
+          suelo += rect(X + 1.5, Y + 1.5, 37, 37, hayBosque(V, x, y) ? "#b5cc9c" : "#d6dae6", "none", 0, 6) +
+            rect(X + 1.5, Y + 1.5, 37, 33, hayBosque(V, x, y) ? "#d5e5c3" : "#eceef4", "none", 0, 6);
         }
         levantar();
         continue;
@@ -267,6 +276,10 @@ function dibujarCastillos(V, opciones = {}) {
     altas.map(([x, y, dibujo]) => dibujo + (esCima(V, x, y)
       ? `<g transform="translate(${centro(x, y, V)})">${bloqueCima(V.g[x][y])}</g>` : "")).join("");
 
+  // De atrás hacia delante. En castillo, algo más pequeños para que se vea la muralla
+  const arboles = (V.bosques || []).flat().sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([x, y]) =>
+    `<g transform="translate(${y * Z + 20} ${x * Z + 20}) scale(${deAlguien(V.g[x][y]) ? 0.82 : 1})">${ARBOLEDA}</g>`).join("");
+
   const caminos = V.rastro.map((r) => camino(...centro(r.x, r.y, V), ...centro(r.a, r.b, V))).join("");
   const puentes = V.puentes.map((p) => {
     if (V.g[(p.x + p.a) / 2][(p.y + p.b) / 2] === p.c) return ""; // ya es castillo: no hace falta
@@ -289,7 +302,7 @@ function dibujarCastillos(V, opciones = {}) {
     return `<g transform="translate(${cx} ${cy}) scale(0.72)" opacity="${V.g[k.x][k.y] === c ? 1 : 0.6}">${caballoTroya(c)}</g>`;
   }).join("");
 
-  return suelo + muralla + relieve + caminos + puentes + piezas + tropas + cebos;
+  return suelo + muralla + relieve + arboles + caminos + puentes + piezas + tropas + cebos;
 }
 
 const svgCastillos = (filas, columnas, contenido) =>

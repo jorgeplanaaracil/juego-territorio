@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Prueba: cimas y mapa grande</title>
+  <title>Prueba: terreno y mapa grande</title>
   <meta name="description" content="Juego de estrategia por turnos: conquista el tablero con tu castillo, online o contra la máquina.">
 
   <link rel="icon" href="../icon-192.png">
@@ -13,10 +13,10 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
 
   <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
-  <link rel="stylesheet" href="../style.css?v=35">
+  <link rel="stylesheet" href="../style.css?v=36">
 </head>
 <body>
-<!-- Página de prueba: es el juego con las opciones de cimas y mapa grande. Usa los mismos archivos -->
+<!-- Página de prueba: es el juego con las opciones de terreno y mapa grande. Usa los mismos archivos -->
 
 <!-- 🔹 PORTADA -->
 <section id="portada" class="pantalla duelo">
@@ -29,6 +29,7 @@
     <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
     <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnOnline" class="grande"><img src="../img/yelmos.svg" alt=""><span id="btnOnlineTexto">Jugar online</span></button>
@@ -63,6 +64,7 @@
     <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
     <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnEnviar" class="grande">Enviar el código</button>
@@ -81,6 +83,7 @@
     <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
     <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnEmpezar" class="grande">Empezar partida</button>
@@ -125,7 +128,7 @@
 <button id="btnSala" hidden></button>
 </main>
 
-<details id="guia" hidden><summary><span class="mas" aria-hidden="true"></span>Guía de mecánicas<small id="guiaNota"></small></summary>
+<details id="guia" hidden><summary><span class="mas" aria-hidden="true"></span>Cómo se juega<small id="guiaNota"></small></summary>
   <div id="tarjetas"></div>
   <button id="cerrarGuia">Cerrar la guía</button>
 </details>
@@ -142,16 +145,16 @@
 </dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="../reglas.js?v=35"></script>
-<script src="../castillos.js?v=35"></script>
-<script src="../maquina.js?v=35"></script>
-<script src="../juego.js?v=35"></script>
-<script src="../mapa.js?v=35"></script>
-<script src="../inicio.js?v=35"></script>
-<script src="../guia.js?v=35"></script>
+<script src="../reglas.js?v=36"></script>
+<script src="../castillos.js?v=36"></script>
+<script src="../maquina.js?v=36"></script>
+<script src="../juego.js?v=36"></script>
+<script src="../mapa.js?v=36"></script>
+<script src="../inicio.js?v=36"></script>
+<script src="../guia.js?v=36"></script>
 
 <!-- 🔥 SALAS ONLINE -->
-<script type="module" src="../online.js?v=35"></script>
+<script type="module" src="../online.js?v=36"></script>
 
 </body>
 </html>

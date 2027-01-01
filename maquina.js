@@ -11,7 +11,7 @@ const NIVELES = {
 const TIEMPO_PENSAR_MS = 500;
 
 // Cuánto aprecia cada mecánica (en casillas), ajustado con partidas simuladas
-const PESOS = { zapadores: 0.7, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3 };
+const PESOS = { zapadores: 0.7, torreon: 0.5, colono: 1.2, caballo: 3, niebla: 1.2, cima: 3, madera: 2.5 };
 
 function valorar(S, j) {
   let nota = 0, dif = 0, libres = 0;
@@ -63,6 +63,13 @@ function valorar(S, j) {
   for (const m of S.cimas || []) {
     const c = S.g[m.x][m.y], i = clave(m.x, m.y);
     nota += PESOS.cima * (c === j ? 1 : c === 3 - j ? -1 : 0.5 * (Math.sign(dist[3 - j][i] - dist[j][i]) || 0));
+  }
+  // Un bosque entero abarata los puentes; a medias, ya es un paso
+  for (const b of S.bosques || []) {
+    for (const k of [1, 2]) {
+      const suyas = b.filter(([x, y]) => S.g[x][y] === k).length;
+      nota += (k === j ? 1 : -1) * (suyas === b.length ? PESOS.madera : 0.3 * suyas);
+    }
   }
   return nota + dif;
 }

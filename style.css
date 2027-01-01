@@ -308,7 +308,9 @@ body.inicio { padding: 0; background-color: #234a96; }
 .interruptores button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
 .interruptores button[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.55; }
 .interruptores button:disabled { cursor: default; }
+.interruptores [data-opcion="grande"]:nth-child(odd) { grid-column: span 2; }
 .interruptores img { height: 34px; }
+.tarjeta .dato b { color: var(--texto); }
 .interruptores [data-opcion="agua"] img { height: 25px; }
 
 .grande { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 12px; border: 0; border-radius: 14px;

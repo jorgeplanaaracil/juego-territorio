@@ -6,20 +6,21 @@ let conectando = false;
 let aviso = "";
 
 // Lo que se elige en la portada; se recuerda para la próxima vez
-// Las cimas y el mapa grande, de momento, solo se pueden elegir en la página de prueba
+// Las cimas, los bosques y el mapa grande, de momento, solo se pueden elegir en la página de prueba
 const HAY_CIMAS = document.querySelector("[data-opcion=cimas]") !== null;
 const HAY_GRANDE = document.querySelector("[data-opcion=grande]") !== null;
+const HAY_BOSQUES = document.querySelector("[data-opcion=bosques]") !== null;
 const LADO_GRANDE = 15;
-let opciones = { agua: true, mecanicas: true, cimas: true, grande: true };
+let opciones = { agua: true, mecanicas: true, cimas: true, grande: true, bosques: true };
 try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones")) }; } catch { /* sin guardar */ }
 
-function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande) {
-  opciones = { agua, mecanicas, cimas, grande };
+function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques) {
+  opciones = { agua, mecanicas, cimas, grande, bosques };
   try { localStorage.setItem("territorio-opciones", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
 const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
-  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10);
+  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10, HAY_BOSQUES && opciones.bosques);
 
 function avisar(texto) {
   aviso = texto;
@@ -33,11 +34,12 @@ const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 2], [5, 3, 2], [2, 8, 2], [6, 8, 2], [
 function dibujarMuestra() {
   const { agua, mecanicas } = opciones;
   const cimas = HAY_CIMAS && opciones.cimas ? [{ x: 6, y: 6 }] : [];
+  const bosques = HAY_BOSQUES && opciones.bosques && mecanicas ? [[[0, 4], [0, 5], [1, 5]]] : [];
   const g = MUESTRA.map((f) => [...f].map((c) => (+c === MURO && !agua ? 0 : +c)));
   const h = g.map((f) => f.map(() => 1));
   if (mecanicas) TORRES_MUESTRA.forEach(([x, y, alto]) => { h[x][y] = alto; });
   const V = {
-    g, h, cimas, niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, caballos: { 1: null, 2: null }, puentes: [], rastro: [],
+    g, h, cimas, bosques, niebla: { 1: null, 2: null }, diag: { 1: null, 2: null }, caballos: { 1: null, 2: null }, puentes: [], rastro: [],
     aldeas: mecanicas ? [{ x: 7, y: 0, c: 1 }, { x: 0, y: 7, c: 2 }] : []
   };
   $("muestra").innerHTML = svgCastillos(g.length, g[0].length, `<defs>${DEFINICIONES}</defs>${dibujarCastillos(V)}${dibujarAgua(g)}`);
@@ -58,11 +60,13 @@ function pintarSala() {
   const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
   const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
   const grande = modo === "online" && yo === 2 ? S.g.length > 10 : HAY_GRANDE && opciones.grande;
+  // Los bosques solo sirven con mecánicas: dan madera para los puentes
+  const bosques = mecanicas && (modo === "online" && yo === 2 ? S.bosques?.length > 0 : HAY_BOSQUES && opciones.bosques);
   document.querySelectorAll("[data-opcion]").forEach((b) => {
-    const si = { agua, mecanicas, cimas, grande }[b.dataset.opcion];
+    const si = { agua, mecanicas, cimas, grande, bosques }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);
     b.querySelector("span").innerText = b.dataset.opcion === "grande" ? `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
-    b.disabled = conectando || (modo === "online" && yo === 2);
+    b.disabled = conectando || (modo === "online" && yo === 2) || (b.dataset.opcion === "bosques" && !mecanicas);
   });
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
   document.querySelectorAll(".aviso").forEach((p) => { p.innerText = aviso; });
@@ -72,8 +76,10 @@ function pintarSala() {
   pintarCodigo();
 
   const conMecanicas = enSala ? mecanicas : S.mecanicas, conCimas = enSala ? cimas : S.cimas?.length > 0;
-  $("guia").hidden = modo === null || !(conMecanicas || conCimas);
-  GUIA.forEach((m) => { m.tarjeta.hidden = m.terreno ? !conCimas : !conMecanicas; });
+  const conBosques = enSala ? bosques : S.bosques?.length > 0;
+  $("guia").hidden = modo === null;
+  const sale = { siempre: true, mecanicas: conMecanicas, cimas: conCimas, bosques: conBosques };
+  GUIA.forEach((m) => { m.tarjeta.hidden = !sale[m.cuando || "mecanicas"]; });
   $("guiaNota").innerText = enSala || S.fin ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
   $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
   $("mecanicas").hidden = enSala || !S.mecanicas;
@@ -181,7 +187,7 @@ document.querySelectorAll("[data-opcion]").forEach((b) => b.addEventListener("cl
   if (modo !== null && !puedoPreparar()) return;
   const cual = b.dataset.opcion;
   const nuevas = { ...opciones, [cual]: !opciones[cual] };
-  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande);
+  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande, nuevas.bosques);
   dibujarMuestra();
   if (modo === null) return pintarSala();
   poner(partidaElegida(), "sala");

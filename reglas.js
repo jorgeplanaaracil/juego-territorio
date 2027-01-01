@@ -137,23 +137,25 @@ const dentro = (x, y) => x >= 0 && x < size && y >= 0 && y < size;
 const esEsquina = (x, y) => (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
 const clave = (x, y) => x * size + y;
 
-function nuevaPartida(modelo, mecanicas, conCimas = false, lado = 10) {
+function nuevaPartida(modelo, mecanicas, conCimas = false, lado = 10, conBosques = false) {
   const antes = size; // la partida que se está viendo puede ser de otro tamaño
   size = lado;
   try {
-    return crearPartida(modelo, mecanicas, conCimas);
+    return crearPartida(modelo, mecanicas, conCimas, conBosques);
   } finally {
     size = antes;
   }
 }
 
-function crearPartida(modelo, mecanicas, conCimas) {
+function crearPartida(modelo, mecanicas, conCimas, conBosques) {
   const cimas = conCimas ? crearCimas() : [];
+  const g = crearGridInicial(modelo, cimas);
   return {
     modelo,                                          // "clasico" o "muros" (con agua)
     mecanicas: Boolean(mecanicas),
     cimas,                                           // [{ x, y }]
-    g: crearGridInicial(modelo, cimas),              // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
+    bosques: conBosques && mecanicas ? crearBosques(g, cimas) : [], // sin mecánicas no hay puentes que abaratar
+    g,                                               // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
     h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon
     niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
     diag: { 1: null, 2: null },                      // punta de la diagonal de cada jugador
@@ -183,6 +185,39 @@ const copiar = (S) => ({
   rastro: S.rastro.slice(),
   aldeas: S.aldeas.slice()
 });
+
+// ---------------- BOSQUES ----------------
+// Cada bosque es una lista de casillas [x, y]. Ocuparlas y conquistarlas cuesta lo normal, pero
+// quien tiene un bosque entero tiene madera: sus puentes salen más baratos
+const tieneMadera = (S, j) => Boolean(S.bosques?.some((b) => b.every(([x, y]) => S.g[x][y] === j)));
+const costePuente = (S, j) => COSTE.puente - (tieneMadera(S, j) ? 1 : 0);
+const hayBosque = (S, x, y) => Boolean(S.bosques?.some((b) => b.some(([a, c]) => a === x && c === y)));
+
+// Bosques de 3 o 4 casillas, cada uno con su gemelo. Ni en el agua, ni en las laderas, ni junto a los castillos
+function crearBosques(g, cimas) {
+  const parejas = size > 10 ? 2 : 1;
+  const puestas = new Set();
+  const bosques = [];
+  const enRelieve = (x, y) => cimas.some((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 1);
+  const vale = (x, y) => dentro(x, y) && g[x][y] === 0 && !enRelieve(x, y) &&
+    Math.min(x + y, 2 * (size - 1) - x - y) >= 3 && !puestas.has(`${x},${y}`);
+  for (let intento = 0; intento < 600 && bosques.length < 2 * parejas; intento++) {
+    const b = [[azar(size), azar(size)]];
+    if (!vale(...b[0])) continue;
+    const largo = 3 + azar(2);
+    for (let k = 0; k < 12 && b.length < largo; k++) {
+      const [x, y] = b[azar(b.length)], [dx, dy] = DIRS[azar(4)];
+      if (vale(x + dx, y + dy) && !b.some(([p, q]) => p === x + dx && q === y + dy)) b.push([x + dx, y + dy]);
+    }
+    const gemelo = b.map(([x, y]) => [size - 1 - x, size - 1 - y]);
+    // Separado de su gemelo: si se tocaran, parecerían uno solo
+    const pegados = b.some(([x, y]) => gemelo.some(([p, q]) => Math.abs(p - x) + Math.abs(q - y) <= 1));
+    if (b.length < 3 || pegados) continue;
+    bosques.push(b, gemelo);
+    [...b, ...gemelo].forEach(([x, y]) => [[0, 0], ...DIRS].forEach(([dx, dy]) => puestas.add(`${x + dx},${y + dy}`)));
+  }
+  return bosques;
+}
 
 // ---------------- CIMAS ----------------
 const ladera = (m) => [...DIRS, ...DIAGS].map(([dx, dy]) => [m.x + dx, m.y + dy]).filter(([a, b]) => dentro(a, b));
@@ -471,8 +506,8 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
       } else if (c === j) {
         const cebo = V.caballos[j]?.x === x && V.caballos[j]?.y === y;
         if (V.h[x][y] === 1 && !cebo && !esCaldero(V, j, x, y) && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
-        if (!V.puenteHecho && puede("puente", COSTE.puente)) {
-          for (const [a, b] of finalesPuente(V, x, y)) lista.push({ t: "puente", x: a, y: b, desde: [x, y], c: COSTE.puente });
+        if (!V.puenteHecho && puede("puente", costePuente(V, j))) {
+          for (const [a, b] of finalesPuente(V, x, y)) lista.push({ t: "puente", x: a, y: b, desde: [x, y], c: costePuente(V, j) });
         }
       }
     }

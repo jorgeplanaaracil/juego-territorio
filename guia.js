@@ -32,7 +32,18 @@ function minijuego(filas, extra = {}) {
 }
 
 const GUIA = [
-  { nombre: "Cima", terreno: true, coste: `${num(COSTE.cima)} mov.`, gesto: "Pulsa el bloque más alto", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 20)">${bloqueCima(1)}</g>`),
+  { nombre: "Conquistar", cuando: "siempre", coste: `${num(COSTE.conquistar)} mov. o gratis`, gesto: "Dos formas de quitarle casillas al rival", dibujo: () => minijuego(["ar"]),
+    dato: `<b>1. Abrir brecha (${num(COSTE.conquistar)} movimientos):</b> pulsa una casilla rival pegada a la tuya. No se puede si es un torreón o si tiene castillo suyo a los dos lados, arriba y abajo o izquierda y derecha. En el borde y junto al agua le bastan dos casillas suyas al lado.<br>
+      <b>2. Encerrarla (gratis):</b> si queda en línea recta entre dos tuyas, cae sola, aunque esté protegida. Para llevarte 2 seguidas necesitas 2 tuyas a cada lado; para 3, 3. A un torreón solo le quita el refuerzo.`,
+    pasos: [["1. Pulsa una casilla rival pegada a la tuya", ["...rr", ".aarr", "....."]], [`Pagas ${num(COSTE.conquistar)} y es tuya`, ["...rr", ".aaar", "....."]],
+      ["Así no: el rival la sujeta por arriba y por abajo", ["...r.", ".aar.", "...r."]],
+      ["2. Llega al otro lado de la casilla", ["...r.", ".aar.", "...r."]], ["Queda entre dos tuyas y cae gratis", ["...r.", ".aaaa", "...r."]]] },
+  { nombre: "Bosque", cuando: "bosques", coste: `Puente a ${num(COSTE.puente - 1)}`, gesto: "Ocupa todas sus casillas", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 23)">${ARBOLEDA}</g>`),
+    dato: `Cada casilla se ocupa y se conquista a su precio normal. Mientras tengas un bosque entero, tus puentes cuestan ${num(COSTE.puente - 1)} en vez de ${num(COSTE.puente)}. Si te quitan una sola casilla, pierdes la madera.`,
+    pasos: [["Un bosque son 3 o 4 casillas juntas", ["a....", "a..#.", "a...."], { bosques: [[[0, 1], [1, 1], [1, 2]]] }],
+      ["Con todas tuyas, tienes madera", ["aa...", "aaa#.", "a...."], { bosques: [[[0, 1], [1, 1], [1, 2]]] }],
+      [`Y tus puentes cuestan ${num(COSTE.puente - 1)}`, ["aa...", "aaa#a", "a...."], { bosques: [[[0, 1], [1, 1], [1, 2]]], puentes: [pasoHecho(1, 2, 1, 4)] }]] },
+  { nombre: "Cima", cuando: "cimas", coste: `${num(COSTE.cima)} mov.`, gesto: "Pulsa el bloque más alto", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 20)">${bloqueCima(1)}</g>`),
     dato: "Se sube desde cualquier casilla de la ladera, que se ocupa y se conquista a su precio normal. Al tomar la cima te quedas toda la ladera, también lo del rival. El agua no cambia y los torreones aguantan.",
     pasos: [["Entra en la ladera", ["a..r.", "aa.r.", "a...."], { cimas: [{ x: 1, y: 2 }] }], ["Sube a la cima y es todo tuyo", ["aaaa.", "aaaa.", "aaaa."], { cimas: [{ x: 1, y: 2 }] }], ["Si el rival sube, lo pierdes todo de golpe", ["arrr.", "arrr.", "arrr."], { cimas: [{ x: 1, y: 2 }] }]] },
   { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón y una casilla tuya", icono: ["T"],
