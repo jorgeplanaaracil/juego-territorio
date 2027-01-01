@@ -105,7 +105,7 @@ function casillasConNiebla(V, jugador) {
   V.g.forEach((fila, x) => fila.forEach((c, y) => {
     // Las nubes suben con la casilla, y un poco más si es la cima
     const sube = altoDe(V, x, y) + (esCima(V, x, y) ? 6 : hayBosque(V, x, y) ? 9 : 0);
-    if (V.velo?.[x][y]) rival.push([x, y, sube]);
+    if (V.velo?.[x][y] === 1) rival.push([x, y, sube]);
     else if (n && enRombo(n, x, y) && c !== 3 - jugador && !n.vistas.includes(clave(x, y))) mia.push([x, y, sube]);
   }));
   return { rival, mia };
@@ -231,7 +231,7 @@ function dibujarCastillos(V, opciones = {}) {
       };
       if (!deAlguien(c)) {
         if (c === 0 && !sube) {
-          suelo += rect(X + 1.5, Y + 1.5, 37, 37, hayBosque(V, x, y) ? "#b5cc9c" : "#d6dae6", "none", 0, 6) +
+          suelo += rect(X + 1.5, Y + 1.5, 37, 37, hayBosque(V, x, y) ? "#a9c48d" : "#d6dae6", "none", 0, 6) +
             rect(X + 1.5, Y + 1.5, 37, 33, hayBosque(V, x, y) ? "#d5e5c3" : "#eceef4", "none", 0, 6);
         }
         levantar();

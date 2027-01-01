@@ -224,16 +224,24 @@ const HECHO = {
 async function mover(a) {
   const r = await ejecutar(a);
   if (r.anulada) return;
-  decir(r.descubierta ? "¡Había castillo rival en la niebla! Pierdes el movimiento, pero ya ves esa casilla."
-    : r.fallida ? "No cae: la defiende algo escondido en la niebla. Pierdes 1 movimiento." : avisoMadera() || HECHO[a.t]);
+  decir(r.descubierta ? "¡Había castillo rival escondido! Pierdes el movimiento, pero ya ves esa casilla."
+    : r.fallida ? "No cae: la defiende algo escondido. Pierdes 1 movimiento." : avisoMadera() || (a.t === "conquistar" && a.c < COSTE.conquistar ? "¡Emboscada! Has abierto brecha por 1 movimiento." : HECHO[a.t]));
   if (S.fin || S.turno !== yo) return;
   if (S.mov < 1) terminarTurno();
 }
 
 // ---------------- ANIMACIONES ----------------
 // El colono camina casilla a casilla y al llegar construye la aldea
+// Las nubes tapan lo que pasa debajo, pero los árboles no: lo que hace el rival en el bosque no se anima
+function tapadoPorArboles(j) {
+  if (j === yo) return () => false;
+  const { velo } = vistaDe(S, yo);
+  return ([x, y]) => velo[x][y] === 2;
+}
+
 async function viajeColono(j, camino, llega) {
   const esta = partida;
+  const tapado = tapadoPorArboles(j);
   const puntos = camino.map(([x, y]) => centro(x, y, S));
   const tramos = puntos.length - 1;
   const animar = async (ms, dibujo) => {
@@ -251,10 +259,11 @@ async function viajeColono(j, camino, llega) {
     const n = Math.min(tramos - 1, Math.floor(k * tramos)), f = k * tramos - n;
     const [x1, y1] = puntos[n], [x2, y2] = puntos[n + 1];
     if (x1 !== x2) izquierda = x2 < x1;
+    if (tapado(camino[f < 0.5 ? n : n + 1])) return "";
     return `<g transform="translate(${x1 + (x2 - x1) * f} ${y1 + (y2 - y1) * f})">${
       colono(j, Math.sin(k * tramos * Math.PI * 2), izquierda)}</g>`;
   });
-  if (llega) {
+  if (llega && !tapado(camino[tramos])) {
     const [x, y] = puntos[tramos];
     await animar(850, (k) => `<g transform="translate(${x + 7} ${y + 2}) scale(0.85)">${aldea(j, k)}</g>
       <g transform="translate(${x - 12} ${y + 3}) scale(0.8)">${colono(j, 0, false, -25 + 40 * Math.sin(k * Math.PI * 8))}</g>`);
@@ -279,6 +288,7 @@ function pintarNiebla(id, casillas, opaca) {
 
 // Se levanta la niebla de una casilla descubierta
 function levantarNiebla([x, y]) {
+  if (hayBosque(S, x, y)) return destello([x, y]);
   if (sinMovimiento) return;
   const [cx, cy] = centro(x, y, S);
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -294,6 +304,7 @@ const MS_AVANCE = 1300;
 async function avanzarZapadores(j, d, x, y) {
   const esta = partida;
   const [x1, y1] = centro(d.x, d.y, S), [x2, y2] = centro(x, y, S);
+  const tapado = tapadoPorArboles(j);
   pintar({ ocultarZapador: j });
   const inicio = performance.now();
   let k = 0;
@@ -301,7 +312,7 @@ async function avanzarZapadores(j, d, x, y) {
     k = Math.min(1, (performance.now() - inicio) / MS_AVANCE);
     const cx = x1 + (x2 - x1) * k, cy = y1 + (y2 - y1) * k;
     const pico = -14 + 26 * Math.sin(k * Math.PI * 8); // cuatro golpes
-    $("obra").innerHTML = camino(x1, y1, cx, cy) +
+    $("obra").innerHTML = tapado([d.x, d.y]) || (k > 0.5 && tapado([x, y])) ? "" : camino(x1, y1, cx, cy) +
       `<g transform="translate(${cx - 20} ${cy - 20})">${zapador(j, d.dx, d.dy, pico)}</g>`;
     await espera(16);
   }
@@ -478,12 +489,12 @@ function empiezaTurno(r, aviso = "") {
   if (S.turno === yo) {
     decir(r.caballo ? `¡Salen tus soldados del caballo! Ganas ${casillas}.`
       : r.apagada ? "Tu niebla se ha disipado."
-      : r.descubierta ? "Tus zapadores han chocado con castillo rival en la niebla."
+      : r.descubierta ? "Tus zapadores han chocado con castillo rival escondido."
       : r.crecida ? "Tus zapadores avanzan." : aviso);
   } else {
     decir(r.caballo ? `¡Era un caballo de Troya! Pierdes ${casillas}.`
       : r.apagada ? "La niebla del rival se ha disipado."
-      : r.descubierta ? "Los zapadores del rival han chocado con tu castillo en la niebla." : aviso);
+      : r.descubierta ? "Los zapadores del rival han chocado con tu castillo escondido." : aviso);
   }
 }
 
@@ -491,10 +502,12 @@ function empiezaTurno(r, aviso = "") {
 function contarJugada(a, r) {
   const quien = modo === "maquina" ? "La máquina" : "El rival";
   const [x, y] = r.camino ? r.camino[r.camino.length - 1] : [a.x, a.y];
-  if (r.descubierta) return `${quien} ha chocado con tu castillo en la niebla y ha descubierto esa casilla.`;
+  if (r.descubierta) return `${quien} ha chocado con tu castillo escondido y ha descubierto esa casilla.`;
   if (r.fallida) return `${quien} ataca, pero tu castillo aguanta.`;
   if (a.t === "niebla") return `${quien} levanta una niebla. No verás lo que haga dentro.`;
-  if (vistaDe(S, yo).velo[x][y]) return `${quien} ha hecho algo dentro de la niebla…`;
+  const velo = vistaDe(S, yo).velo[x][y];
+  if (velo) return velo === 1 ? `${quien} ha hecho algo dentro de la niebla…` : `${quien} ha hecho algo a escondidas…`;
+  if (a.t === "conquistar" && a.c < COSTE.conquistar) return `¡Emboscada! ${quien} sale del bosque y abre brecha.`;
   return {
     expandir: "", conquistar: `${quien} abre brecha en tu castillo.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
     torreon: `${quien} levanta un torreón.`, puente: `¡${quien} tiende un puente!`,

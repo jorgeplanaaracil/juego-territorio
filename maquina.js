@@ -88,6 +88,7 @@ function imaginar(V, a, j) {
     tomar(N, a.x, a.y, j);
     if (a.t === "niebla") N.niebla[j] = { x: a.x, y: a.y, quedan: TURNOS_NIEBLA, vistas: [] };
     if (a.t === "puente") N.puenteHecho = true;
+    if (a.t === "conquistar" && a.c < COSTE.conquistar) N.emboscada = true;
     if (a.t === "zapadores") N.diag[j] = { x: a.x, y: a.y, dx: a.dx, dy: a.dy };
   }
   resolver(N, j, false);
@@ -151,7 +152,7 @@ function pensar(S, nivel) {
   let mejorNota = -Infinity;
   for (const candidato of planes.slice(0, respuesta)) {
     const C = copiar(candidato.V);
-    Object.assign(C, { turno: 3 - j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false });
+    Object.assign(C, { turno: 3 - j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
     const replica = C.fin ? null : buscarPlanes(C, 1)[0];
     const nota = valorar(replica ? replica.V : C, j) + candidato.nota * 0.3;
     if (nota > mejorNota) {

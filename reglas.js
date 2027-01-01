@@ -154,7 +154,9 @@ function crearPartida(modelo, mecanicas, conCimas, conBosques) {
     modelo,                                          // "clasico" o "muros" (con agua)
     mecanicas: Boolean(mecanicas),
     cimas,                                           // [{ x, y }]
-    bosques: conBosques && mecanicas ? crearBosques(g, cimas) : [], // sin mecánicas no hay puentes que abaratar
+    bosques: conBosques ? crearBosques(g, cimas) : [],
+    vistos: { 1: [], 2: [] },                        // casillas de bosque de cada uno que el otro ya ha descubierto
+    emboscada: false,                                // si ya se ha usado en este turno
     g,                                               // 0 libre, 1 Xelvanos, 2 Tuejanos, 3 muro
     h: gridVacio().map((f) => f.map(() => 1)),       // altura: 1 normal, 2 torreon
     niebla: { 1: null, 2: null },                    // caldero: { x, y, quedan, vistas (descubiertas) }
@@ -180,6 +182,7 @@ const copiar = (S) => ({
   niebla: { 1: copiarNiebla(S.niebla[1]), 2: copiarNiebla(S.niebla[2]) },
   diag: { ...S.diag },
   caballos: { ...S.caballos },
+  vistos: { 1: (S.vistos?.[1] || []).slice(), 2: (S.vistos?.[2] || []).slice() },
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
   rastro: S.rastro.slice(),
@@ -187,10 +190,14 @@ const copiar = (S) => ({
 });
 
 // ---------------- BOSQUES ----------------
-// Cada bosque es una lista de casillas [x, y]. Ocuparlas y conquistarlas cuesta lo normal, pero
-// quien tiene un bosque entero tiene madera: sus puentes salen más baratos
+// Cada bosque es una lista de casillas [x, y]. Ocuparlas y conquistarlas cuesta lo normal, y dan tres ventajas:
+//   escondite  el rival no ve si una casilla del bosque es tuya ni lo que tienes dentro
+//   emboscada  una vez por turno, conquistar una casilla pegada a tu bosque cuesta 1 menos
+//   madera     con el bosque entero, los puentes cuestan 1 menos
 const tieneMadera = (S, j) => Boolean(S.bosques?.some((b) => b.every(([x, y]) => S.g[x][y] === j)));
 const costePuente = (S, j) => COSTE.puente - (tieneMadera(S, j) ? 1 : 0);
+const costeConquista = (S, j, x, y) => COSTE.conquistar -
+  (!S.emboscada && DIRS.some(([dx, dy]) => S.g[x + dx]?.[y + dy] === j && hayBosque(S, x + dx, y + dy)) ? 1 : 0);
 const hayBosque = (S, x, y) => Boolean(S.bosques?.some((b) => b.some(([a, c]) => a === x && c === y)));
 
 // Bosques de 3 o 4 casillas, cada uno con su gemelo. Ni en el agua, ni en las laderas, ni junto a los castillos
@@ -230,24 +237,31 @@ const puedeSubir = (t, x, y, j) => ladera({ x, y }).some(([a, b]) => t[a][b] ===
 const enRombo = (n, x, y) => Math.abs(x - n.x) + Math.abs(y - n.y) <= RADIO_NIEBLA;
 
 // ¿La niebla de k tapa esta casilla? Nunca las del rival ni las ya descubiertas
-const tapada = (S, k, x, y) => Boolean(S.niebla[k]) && enRombo(S.niebla[k], x, y) &&
+const enNiebla = (S, k, x, y) => Boolean(S.niebla[k]) && enRombo(S.niebla[k], x, y) &&
   S.g[x][y] !== 3 - k && !S.niebla[k].vistas.includes(clave(x, y));
 
-const descubrir = (S, k, x, y) => S.niebla[k].vistas.push(clave(x, y));
+// Lo mismo con los bosques. Al acabar la partida se ve todo
+const enEspesura = (S, k, x, y) => !S.fin && hayBosque(S, x, y) && S.g[x][y] !== 3 - k && !S.vistos?.[k].includes(clave(x, y));
+const tapada = (S, k, x, y) => enNiebla(S, k, x, y) || enEspesura(S, k, x, y);
 
-// Lo que ve un jugador. No ve el caballo del rival ni nada dentro de su niebla, que
-// queda marcada en "velo" y parece libre. El agua sí se recuerda: ya la había visto.
+function descubrir(S, k, x, y) {
+  if (enNiebla(S, k, x, y)) S.niebla[k].vistas.push(clave(x, y));
+  if (enEspesura(S, k, x, y)) S.vistos[k].push(clave(x, y));
+}
+
+// Lo que ve un jugador. No ve el caballo del rival ni nada dentro de su niebla o de un bosque, que
+// quedan marcados en "velo" (1 niebla, 2 bosque) y parecen libres. El agua sí se recuerda: ya la había visto.
 function vistaDe(S, jugador) {
   const V = copiar(S);
   const rival = 3 - jugador;
   V.velo = gridVacio();
   V.caballos[rival] = null;
-  if (!S.niebla[rival]) return V;
+  if (!S.niebla[rival] && !S.bosques?.length) return V;
 
   for (let x = 0; x < size; x++) {
     for (let y = 0; y < size; y++) {
       if (!tapada(S, rival, x, y)) continue;
-      V.velo[x][y] = 1;
+      V.velo[x][y] = enNiebla(S, rival, x, y) ? 1 : 2;
       if (V.g[x][y] === rival) {
         V.g[x][y] = 0;
         V.h[x][y] = 1;
@@ -283,6 +297,11 @@ const toca = (t, x, y, j) => DIRS.some(([dx, dy]) => t[x + dx]?.[y + dy] === j);
 // ---------------- CAPTURAS Y ZONAS ----------------
 function tomar(S, x, y, j) {
   const cambia = S.g[x][y] !== j;
+  // En un bosque, si te la quitan lo has visto; si estaba libre, no te enteras
+  if (cambia && S.vistos && hayBosque(S, x, y)) {
+    S.vistos[j] = S.vistos[j].filter((i) => i !== clave(x, y));
+    if (S.g[x][y] === 3 - j) S.vistos[j].push(clave(x, y));
+  }
   S.g[x][y] = j;
   S.h[x][y] = 1;
   // Con la cima cae la ladera entera, menos el agua y los torreones del rival
@@ -500,9 +519,8 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
           }
         }
       } else if (c === 3 - j) {
-        if (V.mov >= COSTE.conquistar && toca(V.g, x, y, j) && !protegida(V, x, y)) {
-          lista.push({ t: "conquistar", x, y, c: COSTE.conquistar });
-        }
+        const coste = costeConquista(V, j, x, y);
+        if (V.mov >= coste && toca(V.g, x, y, j) && !protegida(V, x, y)) lista.push({ t: "conquistar", x, y, c: coste });
       } else if (c === j) {
         const cebo = V.caballos[j]?.x === x && V.caballos[j]?.y === y;
         if (V.h[x][y] === 1 && !cebo && !esCaldero(V, j, x, y) && puede("torreon", COSTE.torreon)) lista.push({ t: "torreon", x, y, c: COSTE.torreon });
@@ -554,6 +572,7 @@ function hacer(S, a) {
     S.h[a.x][a.y]++;
   } else {
     if (a.t === "puente") S.puenteHecho = true;
+    if (a.t === "conquistar" && a.c < COSTE.conquistar) S.emboscada = true;
     const deRival = S.g[a.x][a.y] === 3 - j;
     if (deRival && tapada(S, 3 - j, a.x, a.y)) {
       descubrir(S, 3 - j, a.x, a.y); // parecía libre: movimiento perdido
@@ -631,7 +650,7 @@ function soltarCaballo(S, j) {
 // Pasa el turno y hace crecer la diagonal de quien empieza
 function pasarTurno(S) {
   const j = 3 - S.turno;
-  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false });
+  Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false });
   const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), apagada: false };
   const n = S.niebla[j];
   if (n && --n.quedan === 0) {

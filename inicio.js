@@ -34,7 +34,7 @@ const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 2], [5, 3, 2], [2, 8, 2], [6, 8, 2], [
 function dibujarMuestra() {
   const { agua, mecanicas } = opciones;
   const cimas = HAY_CIMAS && opciones.cimas ? [{ x: 6, y: 6 }] : [];
-  const bosques = HAY_BOSQUES && opciones.bosques && mecanicas ? [[[0, 4], [0, 5], [1, 5]]] : [];
+  const bosques = HAY_BOSQUES && opciones.bosques ? [[[0, 4], [0, 5], [1, 5]]] : [];
   const g = MUESTRA.map((f) => [...f].map((c) => (+c === MURO && !agua ? 0 : +c)));
   const h = g.map((f) => f.map(() => 1));
   if (mecanicas) TORRES_MUESTRA.forEach(([x, y, alto]) => { h[x][y] = alto; });
@@ -60,13 +60,12 @@ function pintarSala() {
   const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
   const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
   const grande = modo === "online" && yo === 2 ? S.g.length > 10 : HAY_GRANDE && opciones.grande;
-  // Los bosques solo sirven con mecánicas: dan madera para los puentes
-  const bosques = mecanicas && (modo === "online" && yo === 2 ? S.bosques?.length > 0 : HAY_BOSQUES && opciones.bosques);
+  const bosques = modo === "online" && yo === 2 ? S.bosques?.length > 0 : HAY_BOSQUES && opciones.bosques;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
     const si = { agua, mecanicas, cimas, grande, bosques }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);
     b.querySelector("span").innerText = b.dataset.opcion === "grande" ? `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
-    b.disabled = conectando || (modo === "online" && yo === 2) || (b.dataset.opcion === "bosques" && !mecanicas);
+    b.disabled = conectando || (modo === "online" && yo === 2);
   });
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
   document.querySelectorAll(".aviso").forEach((p) => { p.innerText = aviso; });
