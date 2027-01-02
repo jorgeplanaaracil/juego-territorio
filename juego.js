@@ -35,7 +35,7 @@ let finalAvisado = false;
 
 // Tiempo por turno. Contra la máquina se descuenta "restante", y así se puede parar.
 // Online manda turnStart, con la hora del servidor, igual para los dos.
-const segundosTurno = () => (S.mecanicas ? 15 : 10);
+const segundosTurno = () => 30;
 let restante = 0;
 let relojEnMarcha = false; // contra la máquina, el primer turno no cuenta hasta que tocas algo
 let turnStart = 0;
