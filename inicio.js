@@ -57,10 +57,11 @@ const tipoDe = (m) => m.nombre.split(" ")[0].toLowerCase().normalize("NFD").repl
 function pintarSala() {
   if (!S) return;
   const enSala = fase === "sala";
+  if (window.pueblo?.sinNombre() && pantalla === "portada") pantalla = "entrada";
   const actual = !enSala ? "juego" : modo === "online" ? "sala" : modo === "maquina" ? "maquina" : pantalla;
-  ["portada", "libre", "clasif", "camino", "codigo", "sala", "maquina", "juego"].forEach((p) => { if ($(p)) $(p).hidden = p !== actual; });
+  ["entrada", "portada", "libre", "clasif", "camino", "codigo", "sala", "maquina", "juego"].forEach((p) => { if ($(p)) $(p).hidden = p !== actual; });
   document.querySelector('meta[name="theme-color"]').content =
-    { portada: "#a83232", sala: "#a83232", juego: "#f4f5fa" }[actual] || "#234a96";
+    { portada: "#a83232", entrada: "#a83232", sala: "#a83232", juego: "#f4f5fa" }[actual] || "#234a96";
   window.pueblo?.pintar();
 
   // El Jugador A manda sobre las opciones; los demás ven las que hay

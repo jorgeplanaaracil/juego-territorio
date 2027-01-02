@@ -1,15 +1,15 @@
 // ==================== TU PUEBLO: VECINOS, RANGOS Y PARTIDAS CLASIFICATORIAS ====================
 // Ganar una clasificatoria trae vecinos y perderla los quita, con las cuentas del ajedrez: contra un
 // rival con más vecinos se gana más y se pierde menos. De momento el rival es siempre la máquina y
-// todo se guarda en este navegador.
+// el pueblo se guarda en este navegador y, si se entra con Google, también en la cuenta (cuenta.js).
 const RANGOS = [
-  { nombre: "Aldea", vecinos: 0, trae: "Conquistar y agua", muralla: ["a"] },
-  { nombre: "Torre", vecinos: 50, trae: "Torreón y puente", mecanicas: ["torreon", "puente"], muralla: ["Taa"] },
-  { nombre: "Villa", vecinos: 150, trae: "Cimas y colono", mecanicas: ["colono"], cimas: true, muralla: ["Taa", "aaa"] },
-  { nombre: "Fortaleza", vecinos: 300, trae: "Partidas de 3 y 4 y mapa 15×15", mapas: true, muralla: ["TaaT", "aaaa", "aaaa"] },
-  { nombre: "Castillo", vecinos: 500, trae: "Bosques y niebla", mecanicas: ["niebla"], bosques: true, muralla: ["TaaaaT", "aaaaaa", "aaaaaa"] },
-  { nombre: "Ciudadela", vecinos: 750, trae: "Zapadores", mecanicas: ["zapadores"], muralla: ["TaaaaT", "aaaaaa", "aaaaaa", "TaaaaT"] },
-  { nombre: "Reino", vecinos: 1000, trae: "Caballo de Troya", mecanicas: ["caballo"], muralla: ["TaaaaaT", "aaaaaaa", "aaaaaaa", "TaaaaaT"] }
+  { nombre: "Aldea", vecinos: 0, trae: "Conquistar y agua", iconos: ["conquistar", "agua"], muralla: ["a"] },
+  { nombre: "Torre", vecinos: 50, trae: "Torreón y puente", iconos: ["torreon", "puente"], mecanicas: ["torreon", "puente"], muralla: ["Taa"] },
+  { nombre: "Villa", vecinos: 150, trae: "Cimas y colono", iconos: ["cimas", "colono"], mecanicas: ["colono"], cimas: true, muralla: ["Taa", "aaa"] },
+  { nombre: "Fortaleza", vecinos: 300, trae: "Partidas de 3 y 4 y mapa 15×15", iconos: ["jugadores", "mapa"], mapas: true, muralla: ["TaaT", "aaaa", "aaaa"] },
+  { nombre: "Castillo", vecinos: 500, trae: "Bosques y niebla", iconos: ["bosques", "niebla"], mecanicas: ["niebla"], bosques: true, muralla: ["TaaaaT", "aaaaaa", "aaaaaa"] },
+  { nombre: "Ciudadela", vecinos: 750, trae: "Zapadores", iconos: ["zapadores"], mecanicas: ["zapadores"], muralla: ["TaaaaT", "aaaaaa", "aaaaaa", "TaaaaT"] },
+  { nombre: "Reino", vecinos: 1000, trae: "Caballo de Troya", iconos: ["caballo"], mecanicas: ["caballo"], muralla: ["TaaaaaT", "aaaaaaa", "aaaaaaa", "TaaaaaT"] }
 ];
 const VECINOS_POR_CASA = 50;
 
@@ -20,13 +20,14 @@ const MAQUINAS = [[200, "facil", 100], [500, "normal", 300], [Infinity, "dificil
 
 const rangoDe = (vecinos) => RANGOS.findLastIndex((r) => vecinos >= r.vecinos);
 
-let pueblo = { vecinos: 0, rango: 0, jugadas: 0, ganadas: 0, cuantos: 2, grande: false };
+let pueblo = { nombre: "", vecinos: 0, rango: 0, jugadas: 0, ganadas: 0, cuantos: 2, grande: false };
 try { pueblo = { ...pueblo, ...JSON.parse(localStorage.getItem("territorio-pueblo")) }; } catch { /* sin guardar */ }
 let guardada = null; // clasificatoria a medias
 try { guardada = JSON.parse(localStorage.getItem("territorio-clasificatoria")); } catch { /* sin guardar */ }
 let resultado = null; // de la última clasificatoria: { antes, rangoAntes }
 
 const anotar = (clave, valor) => {
+  if (clave === "territorio-pueblo") window.cuenta?.guardar(valor);
   try { valor === null ? localStorage.removeItem(clave) : localStorage.setItem(clave, JSON.stringify(valor)); } catch { /* sin guardar */ }
 };
 
@@ -97,7 +98,33 @@ function abrirClasificatoria(estado, sigue) {
   turnoMaquina();
 }
 
+const NOMBRE_MAXIMO = 14;
+const limpiarNombre = (texto) => String(texto || "").replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim().slice(0, NOMBRE_MAXIMO).trim();
+
 window.pueblo = {
+  sinNombre: () => !pueblo.nombre,
+
+  // Lo usa cuenta.js al entrar con Google. Si hay un pueblo aquí y otro en la cuenta, se queda el que tenga más vecinos
+  unir(deLaCuenta, nombreGoogle, mismaCuenta) {
+    const suyo = deLaCuenta && { ...pueblo, ...deLaCuenta };
+    const ganaElSuyo = suyo && (mismaCuenta ? suyo.jugadas >= pueblo.jugadas : suyo.vecinos >= pueblo.vecinos);
+    if (ganaElSuyo) pueblo = suyo;
+    pueblo.nombre = limpiarNombre(pueblo.nombre) || limpiarNombre(nombreGoogle.split(" ")[0]) || "Jugador";
+    pueblo.rango = Math.max(Math.min(RANGOS.length - 1, pueblo.rango), rangoDe(pueblo.vecinos));
+    anotar("territorio-pueblo", pueblo);
+    if (pantalla === "entrada") pantalla = "portada";
+    pintarSala();
+  },
+
+  // Al cerrar sesión el pueblo sigue en la cuenta; aquí se empieza de cero
+  vaciar() {
+    pueblo = { ...pueblo, nombre: "", vecinos: 0, rango: 0, jugadas: 0, ganadas: 0 };
+    guardada = null;
+    anotar("territorio-pueblo", pueblo);
+    anotar("territorio-clasificatoria", null);
+    irA("portada");
+  },
+
   // Tras cada jugada: así se puede cerrar la página y seguir luego, pero no repetir una jugada mala
   guardar(estado) {
     if (!estado.clasif) return;
@@ -117,6 +144,7 @@ window.pueblo = {
     pintarTarjeta($("miPueblo"));
     pintarCamino();
     pintarPrevia();
+    pintarCuenta();
     $("btnClasif").querySelector("span").innerText = guardada ? "Seguir la partida" : "Clasificatoria";
   },
 
@@ -132,7 +160,7 @@ window.pueblo = {
     const rango = RANGOS[pueblo.rango];
     const texto = dif > 0 ? `${dif === 1 ? "¡Llega 1 vecino!" : `¡Llegan ${dif} vecinos!`}` : dif < 0 ? `Se ${dif === -1 ? "va 1 vecino" : `van ${-dif} vecinos`}` : "No se va ningún vecino";
     caja.innerHTML = `<b class="${dif > 0 ? "llegan" : dif < 0 ? "van" : ""}">${texto}</b>${progreso()}
-      ${sube ? `<div class="premio"><i>${castilloDe(pueblo.rango, pueblo.vecinos)}</i><p><b>¡Subes a ${rango.nombre}!</b>Desbloqueas: ${rango.trae}</p></div>`
+      ${sube ? `<div class="premio"><i>${castilloDe(pueblo.rango, pueblo.vecinos)}</i><p><b>¡Subes a ${rango.nombre}!</b>${rango.trae}</p>${iconosDe(rango)}</div>`
         : casas > 0 ? `<div class="premio"><i>${castilloDe(pueblo.rango, pueblo.vecinos)}</i><p><b>¡Casa nueva!</b>Ya tienes ${casasDe(pueblo.vecinos)}</p></div>` : ""}`;
   }
 };
@@ -165,15 +193,26 @@ function pintarTarjeta(t) {
   const { vecinos, rango } = pueblo;
   const siguiente = RANGOS[rango + 1];
   t.innerHTML = `<span class="castillo">${castilloDe(rango, vecinos)}</span>
-    <span class="datos"><span><b>${RANGOS[rango].nombre}</b><small>${siguiente ? `Faltan ${siguiente.vecinos - vecinos} para ${siguiente.nombre}` : "Has llegado a lo más alto"}</small></span>
+    <span class="datos"><span><b>${RANGOS[rango].nombre}${pueblo.nombre ? ` de ${pueblo.nombre}` : ""}</b><small>${siguiente ? `Faltan ${siguiente.vecinos - vecinos} para ${siguiente.nombre}` : "Has llegado a lo más alto"}</small></span>
     <span class="cifra"><b>${vecinos}</b><small>${vecinos === 1 ? "vecino" : "vecinos"}</small></span></span>
     <span class="progreso"><i style="width:${Math.round(100 * (siguiente ? (vecinos - RANGOS[rango].vecinos) / (siguiente.vecinos - RANGOS[rango].vecinos) : 1))}%"></i></span>`;
 }
 
+// Lo que desbloquea cada rango, solo con su dibujo: en gris hasta que se alcanza
+const svg20 = (d) => `<svg viewBox="-20 -20 40 40" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const imagen = (n) => `<img src="../img/${n}.svg" alt="">`;
+const ICONOS = {
+  conquistar: minijuego(["ar"]), agua: imagen("agua"), torreon: minijuego(["T"]), puente: PUENTE, cimas: imagen("cima"), colono: COLONO,
+  jugadores: [1, 2, 4, 5].map(yelmo).join(""), mapa: `${imagen("mapa")}<u>15</u>`, bosques: imagen("bosque"), niebla: CALDERO,
+  zapadores: minijuego(["Z"]), caballo: svg20(caballoTroya(1))
+};
+const iconosDe = (r) => `<span class="iconos">${r.iconos.map((n) => `<i class="de-${n}">${ICONOS[n]}</i>`).join("")}</span>`;
+
+let elegido = null; // rango que se ha tocado, para decir qué trae
 function pintarCamino() {
-  $("rangos").innerHTML = RANGOS.map((r, i) => `<li class="${i === pueblo.rango ? "actual" : i > pueblo.rango ? "cerrado" : ""}">
-    <i>${castilloDe(i, i === pueblo.rango ? pueblo.vecinos : r.vecinos)}</i><div><b>${r.nombre}</b><span>${r.trae}</span></div><em>${r.vecinos}</em></li>`).reverse().join("");
-  $("caminoNota").innerText = `${pueblo.jugadas === 1 ? "1 clasificatoria" : `${pueblo.jugadas} clasificatorias`}, ${pueblo.ganadas === 1 ? "1 ganada" : `${pueblo.ganadas} ganadas`}. Del rango al que llegas ya no bajas.`;
+  $("rangos").innerHTML = RANGOS.map((r, i) => `<li class="${i === pueblo.rango ? "actual" : i > pueblo.rango ? "cerrado" : ""}"><button data-rango="${i}" aria-label="${r.nombre}, ${r.vecinos} vecinos: ${r.trae}">
+    <i>${castilloDe(i, i === pueblo.rango ? pueblo.vecinos : r.vecinos)}</i><b>${r.nombre}</b>${iconosDe(r)}<em>${r.vecinos}</em></button></li>`).reverse().join("");
+  $("caminoNota").innerText = elegido !== null ? `${RANGOS[elegido].nombre}: ${RANGOS[elegido].trae.toLowerCase().replace("troya", "Troya")}` : `${pueblo.jugadas === 1 ? "1 clasificatoria" : `${pueblo.jugadas} clasificatorias`}, ${pueblo.ganadas === 1 ? "1 ganada" : `${pueblo.ganadas} ganadas`}. Del rango al que llegas ya no bajas.`;
 }
 
 // Antes de empezar: contra quién, qué te juegas y qué mapa
@@ -196,10 +235,61 @@ function pintarPrevia() {
   $("btnAbandonar").innerText = no > 0 ? `Abandonar y perder ${enVecinos(no)}` : "Abandonar la partida";
 }
 
+// ---------------- NOMBRE Y CUENTA ----------------
+let avisoCuenta = "";
+function pintarCuenta() {
+  const correo = window.cuenta?.correo() || "";
+  const ocupada = window.cuenta?.ocupada() || false;
+  $("cuentaNombre").innerText = pueblo.nombre;
+  $("cuentaTexto").innerText = correo ? `Guardado con Google: ${correo}` : "Guardado solo en este móvil";
+  $("btnGuardarGoogle").hidden = Boolean(correo);
+  $("btnCerrarSesion").hidden = !correo;
+  document.querySelectorAll(".conGoogle").forEach((b) => {
+    b.disabled = ocupada;
+    b.querySelector("span").innerText = ocupada ? "Entrando…" : b.id === "btnGuardarGoogle" ? "Guardar con Google" : "Entrar con Google";
+  });
+  document.querySelectorAll(".avisoCuenta").forEach((p) => { p.innerText = avisoCuenta; });
+  $("btnNombre").disabled = ocupada || limpiarNombre($("nombreInput").value).length < 2;
+}
+function avisarCuenta(texto) {
+  avisoCuenta = texto;
+  pintarSala();
+}
+
+$("nombreInput").addEventListener("input", pintarCuenta);
+$("formNombre").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const nombre = limpiarNombre($("nombreInput").value);
+  if (nombre.length < 2) return;
+  pueblo.nombre = nombre;
+  anotar("territorio-pueblo", pueblo);
+  avisoCuenta = "";
+  irA("portada");
+});
+document.querySelectorAll(".conGoogle").forEach((b) => b.addEventListener("click", () => {
+  if (!window.cuenta) return avisarCuenta("No se ha podido conectar con Google. Comprueba tu conexión y recarga la página.");
+  window.cuenta.entrar();
+}));
+$("btnCambiarNombre").addEventListener("click", () => {
+  $("nombreInput").value = pueblo.nombre;
+  irA("entrada");
+});
+$("btnCerrarSesion").addEventListener("click", () => window.cuenta.cerrar());
+$("rangos").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rango]");
+  if (!b) return;
+  elegido = elegido === +b.dataset.rango ? null : +b.dataset.rango;
+  pintarCamino();
+});
+
 // ---------------- BOTONES ----------------
 $("btnClasif").addEventListener("click", () => irA("clasif"));
 $("btnLibre").addEventListener("click", () => irA("libre"));
-$("miPueblo").addEventListener("click", () => irA("camino"));
+$("miPueblo").addEventListener("click", () => {
+  elegido = null;
+  avisoCuenta = "";
+  irA("camino");
+});
 $("btnJugarClasif").addEventListener("click", () => (guardada ? abrirClasificatoria(copiar(guardada), true) : window.pueblo.empezar()));
 $("btnAbandonar").addEventListener("click", () => {
   const { rivales } = guardada.clasif;
