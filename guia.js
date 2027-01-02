@@ -38,6 +38,10 @@ const GUIA = [
     pasos: [["1. Pulsa una casilla rival pegada a la tuya", ["...rr", ".aarr", "....."]], [`Pagas ${num(COSTE.conquistar)} y es tuya`, ["...rr", ".aaar", "....."]],
       ["Así no: el rival la sujeta por arriba y por abajo", ["...r.", ".aar.", "...r."]],
       ["2. Llega al otro lado de la casilla", ["...r.", ".aar.", "...r."]], ["Queda entre dos tuyas y cae gratis", ["...r.", ".aaaa", "...r."]]] },
+  { nombre: "Tierra cercada", cuando: "siempre", coste: "Gratis", gesto: "No tienes que hacer nada", dibujo: () => minijuego(["a."]),
+    dato: `Si una zona libre solo toca tu castillo, al empezar tu turno se ocupan solas hasta ${CERCO} casillas. Si un rival llega a tocarla, deja de llenarse hasta que lo eches.<br>
+      <b>Final:</b> la partida acaba cuando no queda tierra libre, o si pasan ${RONDAS_QUIETAS} rondas sin que nadie ocupe ninguna.`,
+    pasos: [["Solo tu castillo toca esta zona", ["aaaar", "...ar", "aaaar"]], ["Al empezar tu turno se ocupan solas", ["aaaar", "aaaar", "aaaar"]]] },
   { nombre: "Bosque", cuando: "bosques", coste: "Tres ventajas", gesto: "Ocupa sus casillas, a su precio normal", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 23)">${ARBOLEDA}</g>`),
     dato: `<b>Escondite:</b> el rival no ve si una casilla del bosque es tuya ni lo que pones dentro, hasta que choca con ella. Tú tampoco ves las suyas.<br>
       <b>Emboscada:</b> una vez por turno, conquistar una casilla pegada a tu bosque cuesta ${num(COSTE.conquistar - 1)} en vez de ${num(COSTE.conquistar)}.<br>
@@ -47,7 +51,7 @@ const GUIA = [
       ["…pero el rival solo ve árboles", ["a...r", "a..rr", "a...r"], { bosques: [[[0, 1], [1, 1], [1, 2]]] }],
       [`Emboscada: conquistas desde el bosque por ${num(COSTE.conquistar - 1)}`, ["aa..r", "aaaar", "a...r"], { bosques: [[[0, 1], [1, 1], [1, 2]]] }]] },
   { nombre: "Cima", cuando: "cimas", coste: `${num(COSTE.cima)} mov.`, gesto: "Pulsa el bloque más alto", dibujo: () => svgCastillos(1, 1, `<g transform="translate(20 20)">${bloqueCima(1)}</g>`),
-    dato: "Se sube desde cualquier casilla de la ladera, que se ocupa y se conquista a su precio normal. Al tomar la cima te quedas toda la ladera, también lo del rival. El agua no cambia y los torreones aguantan.",
+    dato: "Se sube desde cualquier casilla de la ladera, que se ocupa y se conquista a su precio normal. Al tomar la cima te quedas toda la ladera, también lo del rival. El agua no cambia y los torreones aguantan.<br><b>Cada vez que cambia de manos cuesta 1 más:</b> 3, 4 y 5. Después lleva un candado y es de su dueño hasta el final.",
     pasos: [["Entra en la ladera", ["a..r.", "aa.r.", "a...."], { cimas: [{ x: 1, y: 2 }] }], ["Sube a la cima y es todo tuyo", ["aaaa.", "aaaa.", "aaaa."], { cimas: [{ x: 1, y: 2 }] }], ["Si el rival sube, lo pierdes todo de golpe", ["arrr.", "arrr.", "arrr."], { cimas: [{ x: 1, y: 2 }] }]] },
   { nombre: "Torreón", coste: `${num(COSTE.torreon)} mov.`, gesto: "Botón Torreón y una casilla tuya", icono: ["T"],
     dato: "Refuerza la casilla: nadie puede conquistarla. Una captura en línea le quita un nivel por turno.",

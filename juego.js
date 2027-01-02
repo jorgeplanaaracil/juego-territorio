@@ -215,7 +215,8 @@ function pulsar(x, y) {
   const a = de("expandir") || de("conquistar") || de("cima");
   if (a) return mover(a);
   if (esCima(V, x, y) && c !== yo) {
-    return decir(puedeSubir(V.g, x, y, yo) ? "Subir a la cima cuesta 3 movimientos: no te llegan." : "Para subir a la cima necesitas una casilla de su ladera.");
+    return decir(cimaCerrada(V, x, y) ? "La cima ya ha cambiado de manos demasiadas veces: es de su dueño hasta el final."
+      : puedeSubir(V.g, x, y, yo) ? `Subir a la cima cuesta ${costeCima(V, x, y)} movimientos: no te llegan.` : "Para subir a la cima necesitas una casilla de su ladera.");
   }
   if (c === MURO) return decir(S.mecanicas ? "Es agua: solo se cruza con un puente." : "Es agua: no se puede ocupar.");
   if (esRival(c, yo) && toca(V.g, x, y, yo)) return decir(porQueNoCae(V, x, y));
@@ -236,9 +237,12 @@ function avisoMadera() {
   return aviso;
 }
 
+// Lo que costará la próxima vez una cima que acaba de cambiar de manos
+const loQueCuesta = (a, verbo, cerrada) => (cimaCerrada(S, a.x, a.y) ? cerrada : `${verbo} cuesta ${costeCima(S, a.x, a.y)} movimientos.`);
+
 // Lo que se dice tras una jugada tuya
 const HECHO = {
-  expandir: "", conquistar: "Has abierto brecha.", cima: "¡La cima es tuya, y con ella toda la ladera!", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
+  expandir: "", conquistar: "Has abierto brecha.", cima: "¡La cima es tuya!", niebla: `Durante ${TURNOS_NIEBLA} turnos el rival solo verá nubes alrededor del caldero.`,
   zapadores: "Zapadores en marcha. Avanzarán al empezar cada turno tuyo.", torreon: "Torreón: esta casilla no se puede conquistar.",
   puente: "¡Puente tendido!", colono: "Tu colono ha fundado una aldea.",
   caballo: "Caballo escondido. Si el rival conquista esa casilla, saldrán tus soldados."
@@ -248,7 +252,7 @@ async function mover(a) {
   const r = await ejecutar(a);
   if (r.anulada) return;
   decir(r.descubierta ? "¡Había castillo rival escondido! Pierdes el movimiento, pero ya ves esa casilla."
-    : r.fallida ? "No cae: la defiende algo escondido. Pierdes 1 movimiento." : avisoMadera() || (a.t === "conquistar" && a.c < COSTE.conquistar ? "¡Emboscada! Has abierto brecha por 1 movimiento." : HECHO[a.t]));
+    : r.fallida ? "No cae: la defiende algo escondido. Pierdes 1 movimiento." : avisoMadera() || (a.t === "conquistar" && a.c < COSTE.conquistar ? "¡Emboscada! Has abierto brecha por 1 movimiento." : a.t === "cima" ? `${HECHO.cima} ${loQueCuesta(a, "Quitártela", "Ya nadie te la puede quitar.")}` : HECHO[a.t]));
   if (S.fin || S.turno !== yo) return;
   if (S.mov < 1) terminarTurno();
 }
@@ -504,6 +508,12 @@ async function terminarTurno(aviso = "") {
   if (modo === "maquina" && S.turno !== yo && !S.fin) await turnoMaquina();
 }
 
+// Aviso en la última ronda antes de cerrar la partida porque nadie ocupa tierra libre
+function quietud() {
+  const quedan = RONDAS_QUIETAS * bandos(S).length - (S.quietos || 0);
+  return quedan > bandos(S).length ? "" : `Nadie ocupa tierra libre: si sigue así, la partida acaba en ${quedan} ${quedan === 1 ? "turno" : "turnos"}.`;
+}
+
 function empiezaTurno(r, aviso = "") {
   restante = segundosTurno() * 1000;
   if (modo === "maquina") ocupado = S.turno !== yo && !S.fin;
@@ -516,16 +526,19 @@ function empiezaTurno(r, aviso = "") {
     decir(r.caballo ? `¡Salen tus soldados del caballo! Ganas ${casillas}.`
       : r.apagada ? "Tu niebla se ha disipado."
       : r.descubierta ? "Tus zapadores han chocado con castillo rival escondido."
-      : r.crecida ? "Tus zapadores avanzan." : aviso);
+      : quietud() || (r.cercadas?.length ? `Ocupas ${plural(r.llenas)} más: solo las tocaba tu castillo.`
+      : r.crecida ? "Tus zapadores avanzan." : aviso));
   } else if (somosVarios()) {
     const el = PUEBLO[S.turno];
     decir(r.caballo ? (r.caballo.contra === yo ? `¡Era un caballo de Troya ${delPueblo(S.turno)}! Pierdes ${casillas}.` : `¡Caballo de Troya! ${el} le quita ${casillas} a ${PUEBLO[r.caballo.contra]}.`)
       : r.apagada ? `La niebla ${delPueblo(S.turno)} se ha disipado.`
-      : r.descubierta && r.contra === yo ? `Los zapadores ${delPueblo(S.turno)} han chocado con tu castillo escondido.` : aviso);
+      : r.descubierta && r.contra === yo ? `Los zapadores ${delPueblo(S.turno)} han chocado con tu castillo escondido.`
+      : quietud() || (r.cercadas?.length ? `${el} ocupa tierra que solo tocaba su castillo.` : aviso));
   } else {
     decir(r.caballo ? `¡Era un caballo de Troya! Pierdes ${casillas}.`
       : r.apagada ? "La niebla del rival se ha disipado."
-      : r.descubierta ? "Los zapadores del rival han chocado con tu castillo escondido." : aviso);
+      : r.descubierta ? "Los zapadores del rival han chocado con tu castillo escondido."
+      : quietud() || (r.cercadas?.length ? "El rival ocupa tierra que solo tocaba su castillo." : aviso));
   }
 }
 
@@ -543,7 +556,7 @@ function contarJugada(j, a, r) {
   if (velo) return velo === 1 ? `${quien} ha hecho algo dentro de la niebla…` : `${quien} ha hecho algo a escondidas…`;
   if (a.t === "conquistar" && a.c < COSTE.conquistar) return `¡Emboscada! ${quien} sale del bosque y abre brecha.`;
   return {
-    expandir: "", conquistar: `${quien} abre brecha en ${castillo}.`, cima: `¡${quien} ha conquistado la cima y toda su ladera!`, zapadores: `${quien} envía zapadores.`,
+    expandir: "", conquistar: `${quien} abre brecha en ${castillo}.`, cima: `¡${quien} ha tomado la cima! ${loQueCuesta(a, "Recuperarla", "Ya no se puede recuperar.")}`, zapadores: `${quien} envía zapadores.`,
     torreon: `${quien} levanta un torreón.`, puente: `¡${quien} tiende un puente!`,
     colono: `${quien} funda una aldea.`, caballo: `${quien} ha hecho algo a escondidas…`
   }[a.t];
@@ -613,7 +626,7 @@ function cargar(sala) {
   ocupado = false;
   n = sala.n;
   const nueva = JSON.parse(sala.estado);
-  const otroTablero = !S || JSON.stringify(nueva.cimas) !== JSON.stringify(S.cimas) || JSON.stringify(nueva.g.map((f) => f.map((c) => c === MURO))) !== JSON.stringify(S.g.map((f) => f.map((c) => c === MURO)));
+  const otroTablero = !S || JSON.stringify(nueva.cimas?.map((m) => [m.x, m.y])) !== JSON.stringify(S.cimas?.map((m) => [m.x, m.y])) || JSON.stringify(nueva.g.map((f) => f.map((c) => c === MURO))) !== JSON.stringify(S.g.map((f) => f.map((c) => c === MURO)));
   S = nueva;
   fase = sala.fase;
   turnStart = sala.turnStart;
@@ -850,9 +863,10 @@ function mostrarFinal(cuenta) {
   $("finalDibujo").innerHTML = castilloFinal(primeros);
   const titulo = !ganador ? "¡Empate!" : gano ? "¡Has ganado!" : `Gana ${rival}`;
   $("finalTitulo").innerText = titulo;
-  $("finalTexto").innerText = !ganador ? (varios ? `${primeros.map((j) => PUEBLO[j]).join(" y ")} han acabado igual de grandes.` : "Los dos castillos han acabado igual de grandes.")
+  const resumen = !ganador ? (varios ? `${primeros.map((j) => PUEBLO[j]).join(" y ")} han acabado igual de grandes.` : "Los dos castillos han acabado igual de grandes.")
     : varios ? `Los ${BANDO[ganador]} tienen ${plural(dif)} más que ${PUEBLO[orden.find((j) => j !== ganador && cuenta[j] === puestos[1])]}.`
     : `Los ${BANDO[ganador]} tienen ${plural(dif)} más.`;
+  $("finalTexto").innerText = (cuenta[0] > 0 ? "Nadie ocupaba ya tierra libre. " : "") + resumen;
   // Online, la siguiente partida la empieza el Jugador A
   $("otraVez").hidden = yo !== 1;
   $("finalEspera").hidden = yo === 1;

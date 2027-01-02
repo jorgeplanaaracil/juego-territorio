@@ -164,6 +164,14 @@ function columna(V, x, y, arriba) {
 }
 
 // El color del bloque dice de quién es la cima
+// Lo que cuesta tomar la cima, escrito encima; un candado cuando ya no puede cambiar de manos
+function precioCima(V, x, y) {
+  const color = COLORES.includes(V.g[x][y]) ? TRAZO[V.g[x][y]] : BORDE_ROCA;
+  return cimaCerrada(V, x, y)
+    ? linea("M-4 -5V-8.5Q-4 -12 0 -12Q4 -12 4 -8.5V-5", color, 2.2) + rect(-6, -5.5, 12, 9.5, color, "none", 0, 2)
+    : `<text y="2.5" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="18" fill="${color}">${costeCima(V, x, y)}</text>`;
+}
+
 function bloqueCima(c) {
   const [arriba, pared, borde] = COLORES.includes(c) ? [CLARO[c], OSCURO[c], TRAZO[c]] : ["#efe7da", ROCA, BORDE_ROCA];
   return rect(-16, -17, 32, 26 + ALTO_BLOQUE, pared, borde, 2.4, 6) + rect(-14.8, -15.8, 29.6, 24, arriba, "none", 0, 5) +
@@ -276,7 +284,7 @@ function dibujarCastillos(V, opciones = {}) {
   const relieve = altas.map(([x, y]) => rect(y * Z + 4, x * Z + 4, 38, 42, "rgb(51 56 74 / 0.13)", "none", 0, 6)).join("") +
     altas.map(([x, y]) => rect(y * Z - 1.6, x * Z - altoDe(V, x, y) - 1.6, Z + 3.2, Z + altoDe(V, x, y) + 3.2, BORDE_ROCA, "none", 0, 6)).join("") +
     altas.map(([x, y, dibujo]) => dibujo + (esCima(V, x, y)
-      ? `<g transform="translate(${centro(x, y, V)})">${bloqueCima(V.g[x][y])}</g>` : "")).join("");
+      ? `<g transform="translate(${centro(x, y, V)})">${bloqueCima(V.g[x][y])}${opciones.bases ? precioCima(V, x, y) : ""}</g>` : "")).join("");
 
   // De atrás hacia delante. En castillo, algo más pequeños para que se vea la muralla
   const arboles = (V.bosques || []).flat().sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([x, y]) =>

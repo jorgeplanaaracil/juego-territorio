@@ -24,6 +24,8 @@ const COSTE = {
 const RADIO_NIEBLA = 2;  // casillas en recto desde el caldero: un rombo de 13
 const TURNOS_NIEBLA = 4; // turnos de su dueño
 const MOVIMIENTOS = 5;
+const CERCO = 3;        // casillas cercadas que se ocupan solas al empezar tu turno
+const RONDAS_QUIETAS = 4; // rondas sin que nadie ocupe tierra libre tras las que se acaba la partida
 let size = 10; // lado del tablero; en juego.js lo pone usarTablero() según la partida
 const MURO = 3;
 
@@ -202,6 +204,7 @@ const copiar = (S) => ({
   firmes: (S.firmes || []).slice(),
   nuevas: [],
   vistos: porBando(bandos(S), (k) => (S.vistos?.[k] || []).slice()),
+  cimas: (S.cimas || []).map((m) => ({ ...m })),
   golpe: S.golpe.slice(),
   puentes: S.puentes.slice(),
   rastro: S.rastro.slice(),
@@ -249,6 +252,10 @@ function crearBosques(g, cimas) {
 const ladera = (m) => [...DIRS, ...DIAGS].map(([dx, dy]) => [m.x + dx, m.y + dy]).filter(([a, b]) => dentro(a, b));
 const esCima = (S, x, y) => Boolean(S.cimas?.some((m) => m.x === x && m.y === y));
 const enLadera = (S, x, y) => Boolean(S.cimas?.some((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) === 1));
+// Cada vez que cambia de manos cuesta 1 más; cuando ya no llega con un turno entero, es de su dueño hasta el final
+const cimaEn = (S, x, y) => S.cimas?.find((m) => m.x === x && m.y === y);
+const costeCima = (S, x, y) => COSTE.cima + (cimaEn(S, x, y)?.veces || 0);
+const cimaCerrada = (S, x, y) => costeCima(S, x, y) > MOVIMIENTOS;
 // Se sube desde cualquiera de las casillas de la ladera
 const puedeSubir = (t, x, y, j) => ladera({ x, y }).some(([a, b]) => t[a][b] === j);
 
@@ -334,6 +341,8 @@ function tomar(S, x, y, j) {
   S.h[x][y] = 1;
   // Con la cima cae la ladera entera, menos el agua y los torreones del rival
   if (cambia && esCima(S, x, y)) {
+    const m = cimaEn(S, x, y);
+    m.veces = (m.veces || 0) + 1;
     ladera({ x, y }).forEach(([a, b]) => {
       const c = S.g[a][b];
       if (c === 0 || (esRival(c, j) && S.h[a][b] < 2 && !(S.bases && esFija(S, a, b)))) tomar(S, a, b, j);
@@ -415,6 +424,55 @@ function capturarRodeadas(S) {
   }
 }
 
+// Tierra cercada: una zona libre que solo toca el castillo de un jugador se le va ocupando sola, unas pocas
+// casillas al empezar cada turno suyo. Así nadie alarga la partida dejándola sin cerrar, y los
+// rivales tienen tiempo de abrirse paso: en cuanto uno toca la zona, deja de estar cercada.
+function zonasCercadas(S, j) {
+  const vistas = new Set();
+  const zonas = [];
+  for (let i = 0; i < size; i++) {
+    for (let k = 0; k < size; k++) {
+      if (S.g[i][k] !== 0 || vistas.has(clave(i, k))) continue;
+      const zona = [[i, k]];
+      const tocan = new Set();
+      vistas.add(clave(i, k));
+      for (let q = 0; q < zona.length; q++) {
+        const [x, y] = zona[q];
+        if (esCima(S, x, y)) ladera({ x, y }).forEach(([a, b]) => tocan.add(S.g[a][b])); // a la cima se sube también en diagonal
+        for (const [dx, dy] of DIRS) {
+          const a = x + dx, b = y + dy;
+          if (!dentro(a, b)) continue;
+          tocan.add(S.g[a][b]);
+          if (S.g[a][b] === 0 && !vistas.has(clave(a, b))) {
+            vistas.add(clave(a, b));
+            zona.push([a, b]);
+          }
+        }
+      }
+      tocan.delete(0);
+      tocan.delete(MURO);
+      if (tocan.size === 1 && tocan.has(j)) zonas.push(zona);
+    }
+  }
+  return zonas;
+}
+
+function ocuparCercadas(S, j) {
+  // Empieza por las zonas pequeñas y, en cada una, por lo que ya toca el castillo
+  const zonas = zonasCercadas(S, j).sort((a, b) => a.length - b.length);
+  const hechas = [];
+  for (const zona of zonas) {
+    while (hechas.length < CERCO) {
+      const c = zona.find(([x, y]) => S.g[x][y] === 0 && (esCima(S, x, y) ? puedeSubir(S.g, x, y, j) : toca(S.g, x, y, j)));
+      if (!c) break;
+      tomar(S, ...c, j);
+      hechas.push(c);
+    }
+  }
+  if (hechas.length > 0) resolver(S, j);
+  return hechas;
+}
+
 // Hasta dónde podría llegar un equipo sin que nadie le responda, contando los puentes. Con más de dos
 // jugadores, los rivales cuentan como un solo equipo: uno puede abrir la brecha por la que entre otro
 function alcance(S, equipo) {
@@ -436,7 +494,7 @@ function alcance(S, equipo) {
           t[x][y] = j;
           cambios = true;
         }
-        if (t[x][y] !== j && esCima(S, x, y) && puedeSubir(t, x, y, j)) {
+        if (t[x][y] !== j && esCima(S, x, y) && !cimaCerrada(S, x, y) && puedeSubir(t, x, y, j)) {
           t[x][y] = j;
           cambios = true;
         }
@@ -554,7 +612,7 @@ function jugadas(V, permitidas = V.mecanicas ? null : []) {
     for (let y = 0; y < size; y++) {
       const c = V.g[x][y];
       if (esCima(V, x, y)) {
-        if (c !== j && V.mov >= COSTE.cima && puedeSubir(V.g, x, y, j)) lista.push({ t: "cima", x, y, c: COSTE.cima });
+        if (c !== j && V.mov >= costeCima(V, x, y) && puedeSubir(V.g, x, y, j)) lista.push({ t: "cima", x, y, c: costeCima(V, x, y) });
       } else if (c === 0) {
         if (!toca(V.g, x, y, j)) continue;
         if (V.mov >= COSTE.expandir) lista.push({ t: "expandir", x, y, c: COSTE.expandir });
@@ -665,16 +723,20 @@ function resolver(S, j, seguras = true) {
   S.rastro = S.rastro.filter(unidas);
   S.aldeas = S.aldeas.filter((v) => S.g[v.x][v.y] === v.c);
 
-  if (!S.g.some((f) => f.includes(0))) {
-    // Última jugada: si alguien ha picado, los soldados salen antes de contar
-    S.ultimoCaballo = null;
-    const antes = { g: S.g.map((f) => f.slice()), h: S.h.map((f) => f.slice()) }; // para poder animarlo
-    for (const k of bandos(S)) {
-      if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, antes, ...asaltar(S, k) };
-    }
-    S.fin = true;
-    S.niebla = porBando(bandos(S), () => null);
+  if (!S.g.some((f) => f.includes(0))) acabar(S);
+}
+
+const libresEn = (S) => S.g.flat().filter((c) => c === 0).length;
+
+function acabar(S) {
+  // Última jugada: si alguien ha picado, los soldados salen antes de contar
+  S.ultimoCaballo = null;
+  const antes = { g: S.g.map((f) => f.slice()), h: S.h.map((f) => f.slice()) }; // para poder animarlo
+  for (const k of bandos(S)) {
+    if (haPicado(S, k)) S.ultimoCaballo = { jugador: k, antes, ...asaltar(S, k) };
   }
+  S.fin = true;
+  S.niebla = porBando(bandos(S), () => null);
 }
 
 // ---------------- CABALLO DE TROYA ----------------
@@ -709,7 +771,16 @@ function soltarCaballo(S, j) {
 function pasarTurno(S) {
   const j = siguiente(S);
   Object.assign(S, { turno: j, mov: MOVIMIENTOS, golpe: [], puenteHecho: false, colonoUsado: false, emboscada: false, nuevas: [] });
-  const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), apagada: false, contra: 0 };
+  // Si nadie ocupa tierra libre en varias rondas, se cuenta como está
+  const libres = libresEn(S);
+  S.quietos = libres === S.libres ? (S.quietos || 0) + 1 : 0;
+  S.libres = libres;
+  const r = { crecida: null, descubierta: null, caballo: soltarCaballo(S, j), cercadas: [], apagada: false, contra: 0 };
+  const mias = () => S.g.flat().filter((c) => c === j).length, tenia = mias();
+  if (!S.fin) r.cercadas = ocuparCercadas(S, j);
+  r.llenas = mias() - tenia; // con las que, al cerrarse la zona, ya son seguras
+  if (!S.fin && r.cercadas.length === 0 && S.quietos >= RONDAS_QUIETAS * bandos(S).length) acabar(S);
+  if (S.fin) return r;
   const n = S.niebla[j];
   if (n && --n.quedan === 0) {
     S.niebla[j] = null;
