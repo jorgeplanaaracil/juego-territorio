@@ -50,14 +50,18 @@ const yelmo = (c) => `<svg viewBox="-22 -31 44 54" stroke-linecap="round" stroke
   linea("M-11 -2H11L9 4H-9Z", TRAZO[c], 1.6, TRAZO[c]) + linea("M0 4V17M-6 9V13M6 9V13", TRAZO[c], 2) +
   linea("M0 -19Q4 -29 14 -26Q9 -22 4 -18Z", TRAZO[c], 2, "#ffd866")}</svg>`;
 
+// "Caballo de Troya" -> "caballo", "Torreón" -> "torreon"
+const tipoDe = (m) => m.nombre.split(" ")[0].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 // ---------------- PINTAR ----------------
 function pintarSala() {
   if (!S) return;
   const enSala = fase === "sala";
   const actual = !enSala ? "juego" : modo === "online" ? "sala" : modo === "maquina" ? "maquina" : pantalla;
-  ["portada", "codigo", "sala", "maquina", "juego"].forEach((p) => { $(p).hidden = p !== actual; });
+  ["portada", "libre", "clasif", "camino", "codigo", "sala", "maquina", "juego"].forEach((p) => { if ($(p)) $(p).hidden = p !== actual; });
   document.querySelector('meta[name="theme-color"]').content =
-    { portada: "#a83232", sala: "#a83232", codigo: "#234a96", maquina: "#234a96", juego: "#f4f5fa" }[actual];
+    { portada: "#a83232", sala: "#a83232", juego: "#f4f5fa" }[actual] || "#234a96";
+  window.pueblo?.pintar();
 
   // El Jugador A manda sobre las opciones; los demás ven las que hay
   const invitado = modo === "online" && yo !== 1;
@@ -96,7 +100,7 @@ function pintarSala() {
   const conBosques = enSala ? bosques : S.bosques?.length > 0;
   $("guia").hidden = modo === null;
   const sale = { siempre: true, mecanicas: conMecanicas, cimas: conCimas, bosques: conBosques };
-  GUIA.forEach((m) => { m.tarjeta.hidden = !sale[m.cuando || "mecanicas"]; });
+  GUIA.forEach((m) => { m.tarjeta.hidden = !sale[m.cuando || "mecanicas"] || (!enSala && Boolean(S.permitidas) && !m.cuando && !S.permitidas.includes(tipoDe(m))); });
   $("guiaNota").innerText = enSala || S.fin || S.segundos === 0 ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
   $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
   $("mecanicas").hidden = enSala || !S.mecanicas;
@@ -111,7 +115,7 @@ function pintarSala() {
 
   // En plena partida, los invitados solo puede salir si ya no tiene con quién jugar
   $("btnSala").hidden = enSala || modo === null || (yo !== 1 && !S.fin && !seFue);
-  $("btnSala").innerText = modo === "maquina" ? "Dejar la partida" : yo === 1 ? "Volver a la sala" : "Salir de la sala";
+  $("btnSala").innerText = S.clasif ? (S.fin ? "Volver al pueblo" : "Salir y seguir luego") : modo === "maquina" ? "Dejar la partida" : yo === 1 ? "Volver a la sala" : "Salir de la sala";
 
   $("tuBando").innerText = `Tú llevas a los Xelvanos${varios ? `, contra ${otros.length} máquinas` : ""}`;
 
@@ -254,7 +258,7 @@ $("btnMaquina").addEventListener("click", () => {
   window.scrollTo(0, 0);
 }));
 $("btnSala").addEventListener("click", () => {
-  if (yo !== 1) return volverAPortada();
+  if (yo !== 1 || S.clasif) return volverAPortada();
   $("guia").open = false;
   poner(partidaElegida(), "sala");
 });

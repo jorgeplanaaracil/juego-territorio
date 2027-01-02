@@ -13,18 +13,29 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
 
   <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
-  <link rel="stylesheet" href="../style.css?v=44">
+  <link rel="stylesheet" href="../style.css?v=45">
 </head>
 <body>
-<!-- Página de prueba: ahora es igual que el juego. Aquí se prueba lo nuevo antes de pasarlo -->
+<!-- Página de prueba: el juego con pueblo, vecinos y clasificatorias (pueblo.js) -->
 
 <!-- 🔹 PORTADA -->
 <section id="portada" class="pantalla duelo">
   <h1 aria-label="Xelvanos vs Tuejanos">
     <span class="logo"><img src="../img/x-xelva.svg" alt="">elvanos</span>
   </h1>
-  <div id="muestra" role="img"></div>
+  <button id="miPueblo" aria-label="Tu pueblo: ver los rangos"></button>
   <div class="logo abajo" aria-hidden="true"><b>vs</b><img src="../img/t-tuejar.svg" alt="">uejanos</div>
+  <button id="btnClasif" class="grande"><img src="../img/yelmos.svg" alt=""><span>Clasificatoria</span></button>
+  <button id="btnLibre" class="grande claro"><img src="../img/mapa.svg" alt="">Partida libre</button>
+  <button id="btnCodigo" class="linea">Entrar con un código</button>
+  <p class="aviso" aria-live="polite"></p>
+</section>
+
+<!-- 🔹 PARTIDA LIBRE: todo abierto y sin vecinos en juego -->
+<section id="libre" class="pantalla" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Partida libre</h2></header>
+  <div id="muestra" role="img"></div>
+  <p>Con todo desbloqueado. No cambia tus vecinos.</p>
   <div class="interruptores">
     <button class="abreTerreno" aria-haspopup="dialog"><i><img data-de="agua" src="../img/agua.svg" alt=""><img data-de="cimas" src="../img/cima.svg" alt=""><img data-de="bosques" src="../img/bosque.svg" alt=""></i><span>Terreno</span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
@@ -34,8 +45,28 @@
   </div>
   <button id="btnOnline" class="grande"><img src="../img/yelmos.svg" alt=""><span id="btnOnlineTexto">Jugar online</span></button>
   <button id="btnMaquina" class="grande claro"><img src="../img/maquina-azul.svg" alt="">Contra la máquina</button>
-  <button id="btnCodigo" class="linea">Entrar con un código</button>
   <p class="aviso" aria-live="polite"></p>
+</section>
+
+<!-- 🔹 CLASIFICATORIA -->
+<section id="clasif" class="pantalla" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2 id="clasifTitulo"></h2></header>
+  <div class="bando"><img src="../img/maquina-azul.svg" alt=""><p id="clasifRival"></p></div>
+  <div id="apuesta"></div>
+  <div id="clasifOpciones" class="interruptores dos">
+    <button id="clasifJugadores" aria-pressed="true"><img src="../img/yelmos.svg" alt=""><span></span></button>
+    <button id="clasifMapa" aria-pressed="true"><img src="../img/mapa.svg" alt=""><span></span></button>
+  </div>
+  <p id="clasifNota"></p>
+  <button id="btnJugarClasif" class="grande"></button>
+  <button id="btnAbandonar" class="linea" hidden></button>
+</section>
+
+<!-- 🔹 RANGOS -->
+<section id="camino" class="pantalla" hidden>
+  <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Tu pueblo</h2></header>
+  <ul id="rangos"></ul>
+  <p id="caminoNota"></p>
 </section>
 
 <!-- 🔹 ENTRAR CON UN CÓDIGO -->
@@ -153,23 +184,25 @@
   <h2 id="finalTitulo"></h2>
   <p id="finalTexto"></p>
   <div class="marcador"><span id="finalXelva"></span><span id="finalTuejar"></span><span id="finalCalles" hidden></span><span id="finalTitaguas" hidden></span></div>
+  <div id="finalVecinos" hidden></div>
   <button id="otraVez" autofocus>Jugar otra vez</button>
   <p id="finalEspera">Los Xelvanos pueden empezar otra partida.</p>
   <button id="verTablero">Ver el tablero</button>
 </dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="../reglas.js?v=44"></script>
-<script src="../varios.js?v=44"></script>
-<script src="../castillos.js?v=44"></script>
-<script src="../maquina.js?v=44"></script>
-<script src="../juego.js?v=44"></script>
-<script src="../mapa.js?v=44"></script>
-<script src="../inicio.js?v=44"></script>
-<script src="../guia.js?v=44"></script>
+<script src="../reglas.js?v=45"></script>
+<script src="../varios.js?v=45"></script>
+<script src="../castillos.js?v=45"></script>
+<script src="../maquina.js?v=45"></script>
+<script src="../juego.js?v=45"></script>
+<script src="../mapa.js?v=45"></script>
+<script src="../inicio.js?v=45"></script>
+<script src="../guia.js?v=45"></script>
+<script src="../pueblo.js?v=45"></script>
 
 <!-- 🔥 SALAS ONLINE -->
-<script type="module" src="../online.js?v=44"></script>
+<script type="module" src="../online.js?v=45"></script>
 
 </body>
 </html>

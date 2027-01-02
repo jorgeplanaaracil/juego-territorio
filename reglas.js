@@ -604,7 +604,8 @@ function caminosColono(V, j) {
 const esCaldero = (S, j, x, y) => S.niebla[j]?.x === x && S.niebla[j]?.y === y;
 
 // Todas las jugadas legales del jugador del turno, según lo que ve (usar con vistaDe)
-function jugadas(V, permitidas = V.mecanicas ? null : []) {
+// En las clasificatorias, S.permitidas son las mecánicas que ya ha desbloqueado quien juega
+function jugadas(V, permitidas = V.permitidas || (V.mecanicas ? null : [])) {
   const j = V.turno;
   const puede = (tipo, coste) => V.mov >= coste && (!permitidas || permitidas.includes(tipo));
   const lista = [];

@@ -404,3 +404,58 @@ body.inicio #guia { width: min(calc(100% - 24px), 520px); padding-bottom: 24px; 
 .salta { animation: saltar 0.9s 0.35s cubic-bezier(0.3, 0.8, 0.5, 1) both; }
 @keyframes saltar { from { transform: translate(var(--x), var(--y)) scale(0.35); opacity: 0; } 25% { opacity: 1; } 60% { transform: translate(calc(var(--x) * 0.35), calc(var(--y) * 0.35 - 16px)); } }
 @media (prefers-reduced-motion: reduce) { .salta { animation: none; } }
+
+
+/* 🔹 TU PUEBLO: vecinos, rangos y clasificatorias (de momento, solo en la página de prueba) */
+#miPueblo { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 14px; border: 4px solid var(--destello); border-radius: 20px; background: #fff; color: #0a1226; text-align: left; }
+#miPueblo .castillo { display: flex; justify-content: center; }
+#miPueblo .castillo svg { height: min(22vh, 180px); max-width: 100%; }
+#miPueblo .datos { display: flex; justify-content: space-between; align-items: flex-end; }
+#miPueblo .datos > span { display: flex; flex-direction: column; }
+#miPueblo b { font: 400 26px/1.15 Anton, Impact, sans-serif; }
+#miPueblo small { font-size: 14px; color: #4b556e; }
+#miPueblo .cifra { align-items: flex-end; }
+#miPueblo .cifra b { color: #a83232; }
+.progreso { display: block; height: 12px; border-radius: 6px; background: #e3e6ef; overflow: hidden; }
+.progreso i { display: block; height: 100%; border-radius: 6px; background: var(--destello); }
+.llegan { color: #2f8f4e; }
+.van { color: #c04343; }
+#libre > p, #clasif > p, #camino > p { text-align: center; }
+#libre #muestra { width: min(100%, 38vh); }
+.pantalla .interruptores.dos button { grid-column: span 3; }
+.interruptores.dos button:disabled { border-color: #5f7fbd; background: #1a3a78; color: #dbe4f7; }
+.interruptores.dos button:disabled img { filter: grayscale(1); opacity: 0.55; }
+#clasifRival b { display: block; font: 400 26px/1.3 Anton, Impact, sans-serif; }
+#apuesta { display: flex; gap: 8px; }
+#apuesta span { flex: 1; padding: 10px; border-radius: 14px; background: #fff; color: #0a1226; text-align: center; font-weight: 600; }
+#apuesta b { display: block; font: 400 34px/1.2 Anton, Impact, sans-serif; }
+#rangos { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }
+#rangos li { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 4px solid transparent; border-radius: 14px; background: #fff; color: #0a1226; }
+#rangos .actual { border-color: var(--destello); background: #fff6da; }
+#rangos .cerrado { background: #1a3a78; color: #dbe4f7; }
+#rangos .cerrado i { filter: grayscale(1); opacity: 0.6; }
+#rangos i { flex: none; width: 84px; height: 54px; }
+#rangos svg { width: 100%; height: 100%; }
+#rangos div { flex: 1; text-align: left; }
+#rangos b, #rangos em { display: block; font: 400 20px/1.2 Anton, Impact, sans-serif; }
+#rangos span { font-size: 14px; }
+#finalVecinos { margin: -4px 0 16px; }
+#finalVecinos > b { display: block; margin-bottom: 8px; font: 400 25px/1.2 Anton, Impact, sans-serif; }
+#finalVecinos small { display: block; margin-top: 5px; color: var(--texto-suave); }
+#finalVecinos p { margin: 0; color: var(--texto); }
+.premio { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: #fff0c2; text-align: left; font-size: 15px; }
+.premio i { flex: none; width: 84px; }
+.premio svg { display: block; width: 100%; max-height: 64px; }
+.premio b { display: block; font: 400 19px/1.25 Anton, Impact, sans-serif; }
+/* Mecánica sin desbloquear */
+#mecanicas .cerrada { border-style: dashed; background: transparent; box-shadow: none; }
+#mecanicas .cerrada .dibujo { filter: grayscale(1); opacity: 0.3; }
+#mecanicas .cerrada small { background: #c9cede url("img/candado.svg") center / 11px no-repeat; color: transparent; }
+#mecanicas button, .pantalla button { -webkit-tap-highlight-color: transparent; }
+@media (max-height: 740px) {
+  #final { max-height: 96vh; overflow-y: auto; padding-bottom: 14px; }
+  #finalVecinos:not([hidden]) { margin-bottom: 10px; }
+  #final:has(#finalVecinos:not([hidden])) #finalDibujo { padding: 34px 0 12px; margin-bottom: 8px; }
+  #final:has(#finalVecinos:not([hidden])) #finalDibujo svg { height: 62px; }
+  #final:has(#finalVecinos:not([hidden])) .marcador { margin-bottom: 12px; }
+}

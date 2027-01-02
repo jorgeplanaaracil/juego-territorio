@@ -135,7 +135,7 @@ function pintar(opciones = {}) {
   boton("bNiebla", COSTE.niebla, mio && !S.niebla[yo], herramienta === "niebla");
   boton("bCaballo", COSTE.caballo, mio && !S.caballos[yo] && jugadas(V).some((a) => a.t === "caballo"), herramienta === "caballo");
   boton("bColono", COSTE.colono, mio && !S.colonoUsado, false);
-  if (mio && caminosColono(V, yo).length === 0) $("bColono").disabled = true; // no puede llegar a ningún sitio
+  if (mio && !$("bColono").classList.contains("cerrada") && caminosColono(V, yo).length === 0) $("bColono").disabled = true; // no puede llegar a ningún sitio
   $("bPasar").disabled = !mio;
 }
 
@@ -143,6 +143,10 @@ function boton(id, coste, activo, elegido) {
   $(id).querySelector("small").innerText = num(coste);
   $(id).disabled = !activo || S.mov < coste;
   $(id).setAttribute("aria-pressed", elegido);
+  // Aún sin desbloquear: se puede tocar para saber cuándo llega
+  const cerrada = Boolean(S.permitidas) && !S.permitidas.includes(id.slice(1).toLowerCase());
+  $(id).classList.toggle("cerrada", cerrada);
+  if (cerrada) $(id).disabled = false;
 }
 
 // ---------------- TU TURNO ----------------
@@ -485,6 +489,7 @@ async function animarCambio(nueva, r) {
 async function ejecutar(a) {
   const quien = S.turno;
   const r = hacer(S, a);
+  window.pueblo?.guardar(S);
   turnStart += msJugada(a, r);
   enviar({ t: "jugada", quien, a, r });
   // Tu colono puede acabar lejos de lo que estás mirando: se ve el mapa entero mientras camina
@@ -501,6 +506,7 @@ async function terminarTurno(aviso = "") {
   herramienta = apuntando = null;
   const nueva = copiar(S);
   const r = pasarTurno(nueva);
+  window.pueblo?.guardar(nueva);
   turnStart = window.ahora() + msCambio(r);
   enviar({ t: "turno", r }, nueva);
   if (!await animarCambio(nueva, r)) return;
@@ -573,7 +579,7 @@ async function turnoMaquina() {
   let plan = [];
   while (!S.fin && S.mov >= 1) {
     if (!await sigue(somosVarios() ? 450 : 700)) return;
-    if (plan.length === 0) plan = pensar(S, nivel);
+    if (plan.length === 0) plan = pensar(S, S.clasif?.nivel || nivel);
     const a = plan.shift();
     if (!a) break;
     // Lo que descubre o rellena una jugada puede cambiar el resto del plan
@@ -749,7 +755,7 @@ function prepararPantalla(otroTablero) {
 }
 
 function saludar() {
-  decir(`Llevas a los ${BANDO[yo]}, en ${COLOR[yo]}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas ? " o elige una mecánica" : ""}.`);
+  decir(`Llevas a los ${BANDO[yo]}, en ${COLOR[yo]}. Pulsa junto a tu castillo para ampliarlo${S.mecanicas && S.permitidas?.length !== 0 ? " o elige una mecánica" : ""}.`);
 }
 
 // Partida o sala nueva. Online solo la prepara el Jugador A y les llega a los dos
@@ -881,6 +887,7 @@ function mostrarFinal(cuenta) {
   });
   decir(`${titulo} ${puestos.slice(0, -1).join(", ")} a ${puestos[puestos.length - 1]}.`);
   $("confeti").innerHTML = "";
+  window.pueblo?.pintarFinal();
   $("final").showModal();
   const tarda = construirCastillo();
   const esta = partida;
@@ -894,7 +901,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner({ ...nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0, bandos(S).length), segundos: S.segundos }, "juego"); });
+$("otraVez").addEventListener("click", () => { if (S.clasif) return window.pueblo.empezar(); if (puedoPreparar()) poner({ ...nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0, bandos(S).length), segundos: S.segundos }, "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------
