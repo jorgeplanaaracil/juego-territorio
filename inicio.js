@@ -6,23 +6,18 @@ let conectando = false;
 let aviso = "";
 
 // Lo que se elige en la portada; se recuerda para la próxima vez
-// Las cimas, los bosques y el mapa grande, de momento, solo se pueden elegir en la página de prueba
-const HAY_CIMAS = document.querySelector("[data-opcion=cimas]") !== null;
-const HAY_GRANDE = document.querySelector("[data-opcion=grande]") !== null;
-const HAY_BOSQUES = document.querySelector("[data-opcion=bosques]") !== null;
-const HAY_VARIOS = document.querySelector("[data-opcion=jugadores]") !== null;
 const LADO_GRANDE = 15;
-let opciones = { agua: true, mecanicas: true, cimas: true, grande: true, bosques: true, jugadores: 2 };
-try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones")) }; } catch { /* sin guardar */ }
+let opciones = { agua: true, mecanicas: true, cimas: true, grande: false, bosques: true, jugadores: 2 };
+try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones-2")) }; } catch { /* sin guardar */ }
 
 function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques, cuantos = opciones.jugadores) {
   opciones = { agua, mecanicas, cimas, grande, bosques, jugadores: cuantos };
-  try { localStorage.setItem("territorio-opciones", JSON.stringify(opciones)); } catch { /* sin guardar */ }
+  try { localStorage.setItem("territorio-opciones-2", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
-const cuantosElegidos = () => (HAY_VARIOS && [3, 4].includes(opciones.jugadores) ? opciones.jugadores : 2);
+const cuantosElegidos = () => ([3, 4].includes(opciones.jugadores) ? opciones.jugadores : 2);
 const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
-  HAY_CIMAS && opciones.cimas, HAY_GRANDE && opciones.grande ? LADO_GRANDE : 10, HAY_BOSQUES && opciones.bosques, cuantosElegidos());
+  opciones.cimas, opciones.grande ? LADO_GRANDE : 10, opciones.bosques, cuantosElegidos());
 
 function avisar(texto) {
   aviso = texto;
@@ -35,8 +30,8 @@ const TORRES_MUESTRA = [[1, 3, 2], [3, 1, 2], [5, 3, 2], [2, 8, 2], [6, 8, 2], [
 
 function dibujarMuestra() {
   const { agua, mecanicas } = opciones;
-  const cimas = HAY_CIMAS && opciones.cimas ? [{ x: 6, y: 6 }] : [];
-  const bosques = HAY_BOSQUES && opciones.bosques ? [[[0, 4], [0, 5], [1, 5]]] : [];
+  const cimas = opciones.cimas ? [{ x: 6, y: 6 }] : [];
+  const bosques = opciones.bosques ? [[[0, 4], [0, 5], [1, 5]]] : [];
   const g = MUESTRA.map((f) => [...f].map((c) => (+c === MURO && !agua ? 0 : +c)));
   const h = g.map((f) => f.map(() => 1));
   if (mecanicas) TORRES_MUESTRA.forEach(([x, y, alto]) => { h[x][y] = alto; });
@@ -67,11 +62,11 @@ function pintarSala() {
   const invitado = modo === "online" && yo !== 1;
   const cuantos = invitado ? bandos(S).length : cuantosElegidos();
   const otros = bandos(S).filter((j) => j !== yo);
-  const agua = modo === "online" && yo === 2 ? S.modelo === "muros" : opciones.agua;
-  const mecanicas = modo === "online" && yo === 2 ? S.mecanicas : opciones.mecanicas;
-  const cimas = modo === "online" && yo === 2 ? S.cimas?.length > 0 : HAY_CIMAS && opciones.cimas;
-  const grande = modo === "online" && yo === 2 ? S.g.length > 10 : HAY_GRANDE && opciones.grande;
-  const bosques = modo === "online" && yo === 2 ? S.bosques?.length > 0 : HAY_BOSQUES && opciones.bosques;
+  const agua = invitado ? S.modelo === "muros" : opciones.agua;
+  const mecanicas = invitado ? S.mecanicas : opciones.mecanicas;
+  const cimas = invitado ? S.cimas?.length > 0 : opciones.cimas;
+  const grande = invitado ? S.g.length > 10 : opciones.grande;
+  const bosques = invitado ? S.bosques?.length > 0 : opciones.bosques;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
     const si = { agua, mecanicas, cimas, grande: grande || cuantos > 2, bosques, jugadores: true }[b.dataset.opcion];
     b.setAttribute("aria-pressed", si);

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
 
   <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 
@@ -28,6 +28,10 @@
   <div class="interruptores">
     <button data-opcion="agua"><img src="img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="img/torreon-rojo.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="img/bosque.svg" alt=""><span></span></button>
+    <button data-opcion="jugadores"><img src="img/yelmos.svg" alt=""><span></span></button>
+    <button data-opcion="grande"><img src="img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnOnline" class="grande"><img src="img/yelmos.svg" alt=""><span id="btnOnlineTexto">Jugar online</span></button>
   <button id="btnMaquina" class="grande claro"><img src="img/maquina-azul.svg" alt="">Contra la máquina</button>
@@ -38,7 +42,7 @@
 <!-- 🔹 ENTRAR CON UN CÓDIGO -->
 <section id="codigo" class="pantalla" hidden>
   <header><button class="volver" aria-label="Volver"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M13 4L6 11L13 18"/></svg></button><h2>Entrar en una sala</h2></header>
-  <div class="bando"><img src="img/yelmo-azul.svg" alt=""><h3>Tuejanos</h3><p>Este será tu bando</p></div>
+  <div class="bando"><img src="img/yelmos.svg" alt=""><h3>Tu bando</h3><p>Lo verás al entrar en la sala</p></div>
   <form id="formCodigo">
     <label class="cartel">Escribe el código
       <span id="torresCodigo" class="torres" aria-hidden="true"><span class="torre azul"></span><span class="torre azul"></span><span class="torre azul"></span><span class="torre azul"></span></span>
@@ -61,6 +65,10 @@
   <div class="interruptores">
     <button data-opcion="agua"><img src="img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="img/torreon-rojo.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="img/bosque.svg" alt=""><span></span></button>
+    <button data-opcion="jugadores"><img src="img/yelmos.svg" alt=""><span></span></button>
+    <button data-opcion="grande"><img src="img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnEnviar" class="grande">Enviar el código</button>
   <button id="btnIniciar" class="grande" hidden>Empezar partida</button>
@@ -77,6 +85,10 @@
   <div class="interruptores">
     <button data-opcion="agua"><img src="img/agua.svg" alt=""><span></span></button>
     <button data-opcion="mecanicas"><img src="img/torreon-rojo.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="img/bosque.svg" alt=""><span></span></button>
+    <button data-opcion="jugadores"><img src="img/yelmos.svg" alt=""><span></span></button>
+    <button data-opcion="grande"><img src="img/mapa.svg" alt=""><span></span></button>
   </div>
   <button id="btnEmpezar" class="grande">Empezar partida</button>
 </section>
@@ -139,17 +151,17 @@
 </dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="reglas.js?v=39"></script>
-<script src="varios.js?v=39"></script>
-<script src="castillos.js?v=39"></script>
-<script src="maquina.js?v=39"></script>
-<script src="juego.js?v=39"></script>
-<script src="mapa.js?v=39"></script>
-<script src="inicio.js?v=39"></script>
-<script src="guia.js?v=39"></script>
+<script src="reglas.js?v=40"></script>
+<script src="varios.js?v=40"></script>
+<script src="castillos.js?v=40"></script>
+<script src="maquina.js?v=40"></script>
+<script src="juego.js?v=40"></script>
+<script src="mapa.js?v=40"></script>
+<script src="inicio.js?v=40"></script>
+<script src="guia.js?v=40"></script>
 
 <!-- 🔥 SALAS ONLINE -->
-<script type="module" src="online.js?v=39"></script>
+<script type="module" src="online.js?v=40"></script>
 
 </body>
 </html>

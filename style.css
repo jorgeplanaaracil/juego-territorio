@@ -306,25 +306,33 @@ body.inicio { padding: 0; background-color: #234a96; }
 .pantalla button { touch-action: manipulation; }
 .pantalla button:focus-visible { outline-color: #fff; }
 
-.logo { display: flex; align-items: center; justify-content: flex-start; font-size: min(calc(16.4 * var(--u)), 9.4vh); line-height: 1.1; text-transform: uppercase; }
+.logo { display: flex; align-items: center; justify-content: flex-start; font-size: min(calc(16.4 * var(--u)), 6.4vh); line-height: 1.1; text-transform: uppercase; }
 .logo img { height: 1.62em; margin-right: 0.04em; }
 .logo.abajo { justify-content: flex-end; }
 .logo.abajo img { height: 1.55em; }
 .logo b { flex: none; width: 2.2em; height: 2.2em; margin-right: auto; border: 3px solid var(--destello); border-radius: 50%; background: #0a1226; color: var(--destello);
   font-size: 0.36em; font-weight: 400; line-height: 1; display: flex; align-items: center; justify-content: center; }
-#muestra { align-self: center; width: min(100%, 47vh); padding: 1.6%; border: 4px solid var(--destello); border-radius: 20px; background: var(--tarjeta); }
+#muestra { align-self: center; width: min(100%, 35vh); padding: 1.6%; border: 4px solid var(--destello); border-radius: 20px; background: var(--tarjeta); }
 #muestra svg { display: block; width: 100%; height: auto; overflow: visible; }
 
-.interruptores { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
-.interruptores button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; padding: 4px 6px; border: 4px solid #5f7fbd; border-radius: 14px;
-  background: #1a3a78; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.1; }
+.interruptores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.interruptores button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 4px 2px; border: 3px solid #5f7fbd; border-radius: 14px;
+  background: #1a3a78; color: #fff; font-size: 14px; font-weight: 700; line-height: 1.1; }
 .interruptores button[aria-pressed="true"] { border-color: var(--destello); background: #fff; color: #0a1226; }
 .interruptores button[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.55; }
 .interruptores button:disabled { cursor: default; }
-.interruptores [data-opcion="grande"]:nth-child(odd) { grid-column: span 2; }
-.interruptores img { height: 34px; }
+.interruptores img { height: 28px; }
 .tarjeta .dato b { color: var(--texto); }
-.interruptores [data-opcion="agua"] img { height: 25px; }
+.interruptores [data-opcion="agua"] img { height: 20px; margin: 4px 0; }
+
+/* En pantallas bajas, que los botones de jugar se vean sin deslizar */
+@media (max-height: 760px) {
+  #portada { gap: 8px; padding-top: 12px; padding-bottom: 14px; }
+  #portada #muestra { width: min(100%, 30vh); }
+  #portada .grande { min-height: 50px; font-size: 21px; }
+  #portada .grande img { height: 34px; }
+  #portada .linea { min-height: 42px; }
+}
 
 .grande { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 12px; border: 0; border-radius: 14px;
   background: var(--destello); color: #0a1226; font-size: 24px; }

@@ -6,6 +6,7 @@ const ARRASTRE_PX = 9; // menos que esto es un toque, no un arrastre
 
 const vista = { e: 1, x: 0, y: 0 }; // escala y posición del tablero dentro del marco
 let cerca = null;                   // última vista ampliada, para volver a ella
+let volverCerca = false;            // si acabaste tu turno con el mapa ampliado, el siguiente empieza igual
 let movidaPorMi = false;            // si tocas el mapa en el turno del rival, no se mueve solo
 const dedos = new Map();
 let gesto = null;
@@ -45,7 +46,7 @@ function seVeCasilla(x, y) {
   return a >= -2 && b >= -2 && a + paso <= lado + 2 && b + paso <= lado + 2;
 }
 
-// Al preparar un tablero: cerca de tu castillo si acaba de empezar; si no, entero
+// La partida empieza siempre con el mapa entero; ampliar lo decide el jugador
 function prepararMapa() {
   dedos.clear();
   gesto = null;
@@ -54,24 +55,25 @@ function prepararMapa() {
   $("mapa").classList.toggle("isla", Boolean(S.isla));
   $("btnVista").hidden = !conZoom();
   cerca = null;
+  volverCerca = false;
   Object.assign(vista, { e: 1, x: 0, y: 0 });
-  if (conZoom() && fase === "juego" && !S.fin) {
-    cerca = vistaDeCasilla(...miCastillo());
-    if (S.turno === yo && S.g.flat().filter((c) => c === yo).length === 1) Object.assign(vista, cerca);
-  }
   colocar();
 }
 
-// En el turno del rival se ve el mapa entero, para no perderse nada; en el tuyo vuelve donde estabas
+// En el turno del rival se ve el mapa entero, para no perderse nada; en el tuyo vuelve donde lo dejaste
 function mapaDelTurno() {
   if (!conZoom()) return;
   if (S.fin) return verTodo();
   if (S.turno !== yo) {
-    if (vista.e > 1.05) cerca = { ...vista };
+    if (vista.e > 1.05) {
+      cerca = { ...vista };
+      volverCerca = true;
+    }
     movidaPorMi = false;
     verTodo();
-  } else if (!movidaPorMi && cerca) {
-    irAVista(cerca);
+  } else {
+    if (volverCerca && !movidaPorMi) irAVista(cerca);
+    volverCerca = false;
   }
 }
 
