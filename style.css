@@ -257,8 +257,9 @@ input:focus-visible {
 .mini svg { display: block; width: 220px; margin: 0 auto; overflow: visible; }
 .icono svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .tarjeta .paso { min-height: 24px; text-align: center; font-size: 15px; font-weight: bold; }
-.puntos { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
-.puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--borde); }
+.pasos { touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.puntos { display: flex; justify-content: center; gap: 8px; margin: 6px 0 10px; }
+.puntos i { width: 9px; height: 9px; border-radius: 50%; background: var(--borde); }
 .puntos i.activo { background: var(--texto); }
 #cerrarGuia { width: 100%; }
 #final { width: min(320px, 86vw); padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--tarjeta); color: var(--texto); text-align: center; overflow: hidden; }

@@ -97,31 +97,80 @@ GUIA.forEach((m) => {
   t.className = "tarjeta";
   t.innerHTML = `<header><div class="icono">${m.icono ? minijuego(m.icono) : m.dibujo ? m.dibujo() : COLONO}</div>
       <div><h3>${m.nombre}</h3><p class="gesto">${m.gesto}</p></div><span class="coste">${m.coste}</span></header>
-    <div class="mini"></div>
-    <p class="paso"></p><div class="puntos" aria-hidden="true">${"<i></i>".repeat(m.pasos.length)}</div><p class="dato">${m.dato}</p>`;
+    <div class="pasos" tabindex="0" role="group" aria-label="Pasos de ${m.nombre}: desliza o usa las flechas"><div class="mini"></div>
+    <p class="paso"></p><div class="puntos" aria-hidden="true">${"<i></i>".repeat(m.pasos.length)}</div></div><p class="dato">${m.dato}</p>`;
   $("tarjetas").appendChild(t);
   m.tarjeta = t;
+  controlarPasos(m);
 });
 
 function pintarPaso(m, n) {
+  m.paso = n;
   const [texto, filas, extra] = m.pasos[n];
   m.tarjeta.querySelector(".paso").innerText = texto;
   m.tarjeta.querySelectorAll(".puntos i").forEach((p, i) => p.classList.toggle("activo", i === n));
   m.tarjeta.querySelector(".mini").innerHTML = minijuego(filas, extra);
 }
 
-let pasoGuia = 0;
+// Los pasos avanzan solos hasta que los mueves tú: deslizando (con el dedo puesto puedes recorrerlos todos,
+// adelante y atrás) o tocando a la derecha o a la izquierda del dibujo. Mientras mantienes pulsado, se para
+const DESLIZAR_PX = 45;
+function controlarPasos(m) {
+  const zona = m.tarjeta.querySelector(".pasos");
+  const ir = (n) => {
+    m.manual = true;
+    pintarPaso(m, (n + m.pasos.length) % m.pasos.length);
+  };
+  let toque = null; // { id, x, paso, hora, movido }
+  zona.addEventListener("pointerdown", (e) => {
+    if (toque || e.button !== 0) return;
+    toque = { id: e.pointerId, x: e.clientX, paso: m.paso, hora: performance.now(), movido: false };
+    m.quieta = true;
+    try { zona.setPointerCapture(e.pointerId); } catch { /* toque simulado */ }
+  });
+  zona.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== toque?.id) return;
+    const pasos = Math.trunc((toque.x - e.clientX) / DESLIZAR_PX); // hacia la izquierda, adelante
+    if (Math.abs(toque.x - e.clientX) > 10) toque.movido = true;
+    // Con el dedo puesto se para en el primero y en el último, para no perderse
+    const n = Math.min(m.pasos.length - 1, Math.max(0, toque.paso + pasos));
+    if (n !== m.paso) ir(n);
+  });
+  const soltar = (e) => {
+    if (e.pointerId !== toque?.id) return;
+    const { x, paso, hora, movido } = toque;
+    const dx = x - e.clientX;
+    toque = null;
+    m.quieta = false;
+    if (e.type !== "pointerup") return;
+    if (!movido && performance.now() - hora < 350) {
+      const r = zona.getBoundingClientRect();
+      ir(paso + (e.clientX > r.left + r.width / 2 ? 1 : -1));
+    } else if (movido && m.paso === paso && Math.abs(dx) > 20 && Math.abs(dx) < DESLIZAR_PX) {
+      ir(paso + Math.sign(dx)); // un gesto corto también cuenta
+    }
+  };
+  ["pointerup", "pointercancel"].forEach((t) => zona.addEventListener(t, soltar));
+  zona.addEventListener("keydown", (e) => {
+    const salto = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!salto) return;
+    e.preventDefault();
+    ir(m.paso + salto);
+  });
+}
+
 let relojGuia = null;
 function moverGuia() {
-  GUIA.forEach((m) => pintarPaso(m, sinMovimiento ? m.pasos.length - 1 : pasoGuia % m.pasos.length));
-  pasoGuia++;
+  GUIA.forEach((m) => { if (!m.manual && !m.quieta) pintarPaso(m, (m.paso + 1) % m.pasos.length); });
 }
 $("guia").addEventListener("toggle", () => {
   clearInterval(relojGuia);
   pintarReloj();
   if (!$("guia").open) return;
-  pasoGuia = 0;
-  moverGuia();
+  GUIA.forEach((m) => {
+    m.manual = m.quieta = false;
+    pintarPaso(m, 0);
+  });
   if (!sinMovimiento) relojGuia = setInterval(moverGuia, 1700);
   $("guia").scrollIntoView({ behavior: sinMovimiento ? "auto" : "smooth", block: "start" });
 });
