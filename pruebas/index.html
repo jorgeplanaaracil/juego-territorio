@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;600;700&display=swap">
 
   <!-- ?v= evita que el navegador mezcle la página nueva con archivos antiguos: súbelo en cada cambio -->
-  <link rel="stylesheet" href="../style.css?v=42">
+  <link rel="stylesheet" href="../style.css?v=43">
 </head>
 <body>
 <!-- Página de prueba: ahora es igual que el juego. Aquí se prueba lo nuevo antes de pasarlo -->
@@ -26,12 +26,11 @@
   <div id="muestra" role="img"></div>
   <div class="logo abajo" aria-hidden="true"><b>vs</b><img src="../img/t-tuejar.svg" alt="">uejanos</div>
   <div class="interruptores">
-    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button class="abreTerreno" aria-haspopup="dialog"><i><img data-de="agua" src="../img/agua.svg" alt=""><img data-de="cimas" src="../img/cima.svg" alt=""><img data-de="bosques" src="../img/bosque.svg" alt=""></i><span>Terreno</span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
-    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
-    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="jugadores"><img src="../img/yelmos.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
+    <button data-opcion="segundos"><img src="../img/reloj.svg" alt=""><span></span></button>
   </div>
   <button id="btnOnline" class="grande"><img src="../img/yelmos.svg" alt=""><span id="btnOnlineTexto">Jugar online</span></button>
   <button id="btnMaquina" class="grande claro"><img src="../img/maquina-azul.svg" alt="">Contra la máquina</button>
@@ -63,12 +62,11 @@
   </div>
   <div class="jugador derecha"><div><h2>Tuejanos</h2><p id="estado2" aria-live="polite"></p></div><img id="yelmo2" src="../img/yelmo-azul.svg" alt=""></div>
   <div class="interruptores">
-    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button class="abreTerreno" aria-haspopup="dialog"><i><img data-de="agua" src="../img/agua.svg" alt=""><img data-de="cimas" src="../img/cima.svg" alt=""><img data-de="bosques" src="../img/bosque.svg" alt=""></i><span>Terreno</span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
-    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
-    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="jugadores"><img src="../img/yelmos.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
+    <button data-opcion="segundos"><img src="../img/reloj.svg" alt=""><span></span></button>
   </div>
   <button id="btnEnviar" class="grande">Enviar el código</button>
   <button id="btnIniciar" class="grande" hidden>Empezar partida</button>
@@ -83,12 +81,11 @@
     <button data-nivel="facil">Fácil<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""></span></button><button data-nivel="normal">Normal<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""></span></button><button data-nivel="dificil">Difícil<span aria-hidden="true"><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""><img src="../img/t-tuejar.svg" alt=""></span></button>
   </div>
   <div class="interruptores">
-    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button class="abreTerreno" aria-haspopup="dialog"><i><img data-de="agua" src="../img/agua.svg" alt=""><img data-de="cimas" src="../img/cima.svg" alt=""><img data-de="bosques" src="../img/bosque.svg" alt=""></i><span>Terreno</span></button>
     <button data-opcion="mecanicas"><img src="../img/torreon-rojo.svg" alt=""><span></span></button>
-    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
-    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
     <button data-opcion="jugadores"><img src="../img/yelmos.svg" alt=""><span></span></button>
     <button data-opcion="grande"><img src="../img/mapa.svg" alt=""><span></span></button>
+    <button data-opcion="segundos"><img src="../img/reloj.svg" alt=""><span></span></button>
   </div>
   <button id="btnEmpezar" class="grande">Empezar partida</button>
 </section>
@@ -139,6 +136,17 @@
   <button id="cerrarGuia">Cerrar la guía</button>
 </details>
 
+<dialog id="terreno" aria-labelledby="terrenoTitulo">
+  <h2 id="terrenoTitulo">Terreno</h2>
+  <div class="interruptores">
+    <button data-opcion="agua"><img src="../img/agua.svg" alt=""><span></span></button>
+    <button data-opcion="cimas"><img src="../img/cima.svg" alt=""><span></span></button>
+    <button data-opcion="bosques"><img src="../img/bosque.svg" alt=""><span></span></button>
+  </div>
+  <p id="terrenoNota"></p>
+  <button id="cerrarTerreno" class="grande">Listo</button>
+</dialog>
+
 <dialog id="final" aria-labelledby="finalTitulo" aria-describedby="finalTexto">
   <div id="confeti" aria-hidden="true"></div>
   <div id="finalDibujo"></div>
@@ -151,17 +159,17 @@
 </dialog>
 
 <!-- 🔹 JUEGO -->
-<script src="../reglas.js?v=42"></script>
-<script src="../varios.js?v=42"></script>
-<script src="../castillos.js?v=42"></script>
-<script src="../maquina.js?v=42"></script>
-<script src="../juego.js?v=42"></script>
-<script src="../mapa.js?v=42"></script>
-<script src="../inicio.js?v=42"></script>
-<script src="../guia.js?v=42"></script>
+<script src="../reglas.js?v=43"></script>
+<script src="../varios.js?v=43"></script>
+<script src="../castillos.js?v=43"></script>
+<script src="../maquina.js?v=43"></script>
+<script src="../juego.js?v=43"></script>
+<script src="../mapa.js?v=43"></script>
+<script src="../inicio.js?v=43"></script>
+<script src="../guia.js?v=43"></script>
 
 <!-- 🔥 SALAS ONLINE -->
-<script type="module" src="../online.js?v=42"></script>
+<script type="module" src="../online.js?v=43"></script>
 
 </body>
 </html>

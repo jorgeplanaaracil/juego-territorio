@@ -7,17 +7,18 @@ let aviso = "";
 
 // Lo que se elige en la portada; se recuerda para la próxima vez
 const LADO_GRANDE = 15;
-let opciones = { agua: true, mecanicas: true, cimas: true, grande: false, bosques: true, jugadores: 2 };
+let opciones = { agua: true, mecanicas: true, cimas: true, grande: false, bosques: true, jugadores: 2, segundos: 30 };
+const TIEMPOS = [15, 30, 60, 0]; // segundos por turno; 0 es sin límite
 try { opciones = { ...opciones, ...JSON.parse(localStorage.getItem("territorio-opciones-2")) }; } catch { /* sin guardar */ }
 
-function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques, cuantos = opciones.jugadores) {
-  opciones = { agua, mecanicas, cimas, grande, bosques, jugadores: cuantos };
+function recordarOpciones(agua, mecanicas, cimas = opciones.cimas, grande = opciones.grande, bosques = opciones.bosques, cuantos = opciones.jugadores, segundos = opciones.segundos) {
+  opciones = { agua, mecanicas, cimas, grande, bosques, jugadores: cuantos, segundos };
   try { localStorage.setItem("territorio-opciones-2", JSON.stringify(opciones)); } catch { /* sin guardar */ }
 }
 
 const cuantosElegidos = () => ([3, 4].includes(opciones.jugadores) ? opciones.jugadores : 2);
-const partidaElegida = () => nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
-  opciones.cimas, opciones.grande ? LADO_GRANDE : 10, opciones.bosques, cuantosElegidos());
+const partidaElegida = () => ({ ...nuevaPartida(opciones.agua ? "muros" : "clasico", opciones.mecanicas,
+  opciones.cimas, opciones.grande ? LADO_GRANDE : 10, opciones.bosques, cuantosElegidos()), segundos: opciones.segundos });
 
 function avisar(texto) {
   aviso = texto;
@@ -67,14 +68,23 @@ function pintarSala() {
   const cimas = invitado ? S.cimas?.length > 0 : opciones.cimas;
   const grande = invitado ? S.g.length > 10 : opciones.grande;
   const bosques = invitado ? S.bosques?.length > 0 : opciones.bosques;
+  const segundos = invitado ? S.segundos ?? 30 : opciones.segundos;
   document.querySelectorAll("[data-opcion]").forEach((b) => {
-    const si = { agua, mecanicas, cimas, grande: grande || cuantos > 2, bosques, jugadores: true }[b.dataset.opcion];
-    b.setAttribute("aria-pressed", si);
-    b.querySelector("span").innerText = b.dataset.opcion === "jugadores" ? `${cuantos} jugadores` : b.dataset.opcion === "grande" ? cuantos === 3 ? "Mapa isla" : cuantos === 4 ? "Mapa 13×13" : `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
+    const si = { agua, mecanicas, cimas, grande: grande || cuantos > 2, bosques, jugadores: true, segundos: segundos > 0 }[b.dataset.opcion];
+    // Jugadores, mapa y tiempo se eligen, no se apagan: siempre iluminados
+    b.setAttribute("aria-pressed", si || ["jugadores", "grande", "segundos"].includes(b.dataset.opcion));
+    b.querySelector("span").innerText = b.dataset.opcion === "segundos" ? (si ? `${segundos} segundos por turno` : "Sin límite de tiempo") : b.dataset.opcion === "jugadores" ? `${cuantos} jugadores` : b.dataset.opcion === "grande" ? cuantos === 3 ? "Mapa isla" : cuantos === 4 ? "Mapa 13×13" : `Mapa ${si ? "15×15" : "10×10"}` : `${si ? "Con" : "Sin"} ${b.dataset.opcion === "mecanicas" ? "mecánicas" : b.dataset.opcion}`;
     // Con más de dos el mapa es el suyo, y no se pueden quitar sitios cuando ya ha entrado alguien
     b.disabled = conectando || invitado || (b.dataset.opcion === "grande" && cuantos > 2) ||
       (b.dataset.opcion === "jugadores" && modo === "online" && otros.some((j) => jugadores[ASIENTOS[j]]?.id));
   });
+  document.querySelectorAll("[data-de]").forEach((i) => i.classList.toggle("quitado", !{ agua, cimas, bosques }[i.dataset.de]));
+  document.querySelectorAll(".abreTerreno").forEach((b) => {
+    b.setAttribute("aria-pressed", agua || cimas || bosques);
+    b.disabled = conectando;
+  });
+  $("terrenoNota").innerText = invitado ? "Lo elige quien ha creado la sala" : "Pulsa para poner o quitar";
+  if (actual === "juego" && $("terreno").open) $("terreno").close();
   document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.nivel === nivel));
   document.querySelectorAll(".aviso").forEach((p) => { p.innerText = aviso; });
   ["btnOnline", "btnMaquina", "btnCodigo"].forEach((id) => { $(id).disabled = conectando; });
@@ -87,7 +97,7 @@ function pintarSala() {
   $("guia").hidden = modo === null;
   const sale = { siempre: true, mecanicas: conMecanicas, cimas: conCimas, bosques: conBosques };
   GUIA.forEach((m) => { m.tarjeta.hidden = !sale[m.cuando || "mecanicas"]; });
-  $("guiaNota").innerText = enSala || S.fin ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
+  $("guiaNota").innerText = enSala || S.fin || S.segundos === 0 ? "Cómo se usa cada una" : modo === "online" ? "El tiempo sigue corriendo" : "El tiempo se para mientras lees";
   $("cerrarGuia").innerText = enSala ? "Cerrar la guía" : "Volver a la partida";
   $("mecanicas").hidden = enSala || !S.mecanicas;
 
@@ -201,11 +211,15 @@ async function enviarCodigo() {
 }
 
 // ---------------- BOTONES ----------------
+document.querySelectorAll(".abreTerreno").forEach((b) => b.addEventListener("click", () => $("terreno").showModal()));
+$("cerrarTerreno").addEventListener("click", () => $("terreno").close());
+$("terreno").addEventListener("click", (e) => { if (e.target === $("terreno")) $("terreno").close(); }); // tocar fuera
 document.querySelectorAll("[data-opcion]").forEach((b) => b.addEventListener("click", () => {
   if (modo !== null && !puedoPreparar()) return;
   const cual = b.dataset.opcion;
-  const nuevas = { ...opciones, [cual]: cual === "jugadores" ? { 2: 3, 3: 4, 4: 2 }[cuantosElegidos()] : !opciones[cual] };
-  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande, nuevas.bosques, nuevas.jugadores);
+  const nuevas = { ...opciones, [cual]: cual === "jugadores" ? { 2: 3, 3: 4, 4: 2 }[cuantosElegidos()]
+    : cual === "segundos" ? TIEMPOS[(TIEMPOS.indexOf(opciones.segundos) + 1) % TIEMPOS.length] : !opciones[cual] };
+  recordarOpciones(nuevas.agua, nuevas.mecanicas, nuevas.cimas, nuevas.grande, nuevas.bosques, nuevas.jugadores, nuevas.segundos);
   dibujarMuestra();
   if (modo === null) return pintarSala();
   poner(partidaElegida(), "sala");

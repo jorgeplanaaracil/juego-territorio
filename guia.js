@@ -34,10 +34,11 @@ function minijuego(filas, extra = {}) {
 const GUIA = [
   { nombre: "Conquistar", cuando: "siempre", coste: `${num(COSTE.conquistar)} mov. o gratis`, gesto: "Dos formas de quitarle casillas al rival", dibujo: () => minijuego(["ar"]),
     dato: `<b>1. Abrir brecha (${num(COSTE.conquistar)} movimientos):</b> pulsa una casilla rival pegada a la tuya. No se puede si es un torreón o si tiene castillo suyo a los dos lados, arriba y abajo o izquierda y derecha. En el borde y junto al agua le bastan dos casillas suyas al lado. Lo que conquistas es tuyo hasta que el rival vuelva a atacarlo.<br>
-      <b>2. Encerrarla (gratis):</b> si queda en línea recta entre dos tuyas, cae sola, aunque esté protegida. Para llevarte 2 seguidas necesitas 2 tuyas a cada lado; para 3, 3. A un torreón solo le quita el refuerzo.`,
+      <b>2. Rodearla en C (gratis):</b> si tu castillo la rodea y queda en línea recta entre dos casillas tuyas, cae sola, aunque esté protegida. Para llevarte 2 seguidas necesitas 2 tuyas a cada lado; para 3, 3. A un torreón solo le quita el refuerzo.`,
     pasos: [["1. Pulsa una casilla rival pegada a la tuya", ["...rr", ".aarr", "....."]], [`Pagas ${num(COSTE.conquistar)} y es tuya`, ["...rr", ".aaar", "....."]],
       ["Así no: el rival la sujeta por arriba y por abajo", ["...r.", ".aar.", "...r."]],
-      ["2. Llega al otro lado de la casilla", ["...r.", ".aar.", "...r."]], ["Queda entre dos tuyas y cae gratis", ["...r.", ".aaaa", "...r."]]] },
+      ["2. Empieza a rodear la casilla", ["aaa..", "aarrr", "a...."]], ["Cierra la C: queda entre dos tuyas", ["aaa..", "aarrr", "aaa.."]],
+      ["Y cae gratis", ["aaa..", "aaarr", "aaa.."]]] },
   { nombre: "Tierra cercada", cuando: "siempre", coste: "Gratis", gesto: "No tienes que hacer nada", dibujo: () => minijuego(["a."]),
     dato: `Si una zona libre solo toca tu castillo, al empezar tu turno se ocupan solas hasta ${CERCO} casillas. Si un rival llega a tocarla, deja de llenarse hasta que lo eches.<br>
       <b>Final:</b> la partida acaba cuando no queda tierra libre, o si pasan ${RONDAS_QUIETAS} rondas sin que nadie ocupe ninguna.`,

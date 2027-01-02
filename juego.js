@@ -35,7 +35,7 @@ let finalAvisado = false;
 
 // Tiempo por turno. Contra la máquina se descuenta "restante", y así se puede parar.
 // Online manda turnStart, con la hora del servidor, igual para los dos.
-const segundosTurno = () => 30;
+const segundosTurno = () => (S.segundos === 0 ? Infinity : S.segundos || 30); // 0: sin límite de tiempo
 let restante = 0;
 let relojEnMarcha = false; // contra la máquina, el primer turno no cuenta hasta que tocas algo
 let turnStart = 0;
@@ -691,7 +691,7 @@ window.juego = {
     jugadores = sala.jugadores || {};
     if (n === -1) {
       cargar(sala);
-      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, somosVarios() ? undefined : S.g.length > 10, S.bosques?.length > 0, bandos(S).length);
+      if (yo === 1) recordarOpciones(S.modelo === "muros", S.mecanicas, S.cimas?.length > 0, somosVarios() ? undefined : S.g.length > 10, S.bosques?.length > 0, bandos(S).length, S.segundos);
       return;
     }
     if (sala.n > n && !cola.some((c) => c.n === sala.n)) {
@@ -774,14 +774,16 @@ const tiempoRestante = () => (modo === "online" ? turnStart + segundosTurno() * 
 
 function pintarReloj() {
   const seVe = fase === "juego" && !S.fin && (modo === "online" || S.turno === yo);
+  const sinLimite = segundosTurno() === Infinity;
   const seg = Math.min(segundosTurno(), Math.max(0, Math.ceil(tiempoRestante() / 1000)));
   const enPausa = modo === "maquina" && $("guia").open && relojEnMarcha;
-  $("tiempoTexto").innerText = !seVe ? "" : enPausa ? "⏸" : `${seg} s`;
+  $("tiempoTexto").innerText = !seVe || sinLimite ? "" : enPausa ? "⏸" : `${seg} s`;
   $("tiempoTexto").classList.toggle("prisa", seVe && S.turno === yo && seg <= 5);
 }
 
-// Con varios jugadores no se espera todo el turno de quien se ha desconectado
-const AUSENTE_MS = 5000;
+// Con varios jugadores no se espera todo el turno de quien se ha desconectado. Sin límite de tiempo se le da
+// un minuto, por si solo ha bloqueado el móvil
+const msAusente = () => (segundosTurno() === Infinity ? 60000 : 5000);
 const seHaIdo = (j) => somosVarios() && !conectadoEn(j);
 
 let ultimoTic = performance.now();
@@ -797,7 +799,8 @@ setInterval(() => {
     if (restante === 0 && esMiMomento()) {
       terminarTurno("Se acabó el tiempo.");
     }
-  } else if (!ocupado && cola.length === 0 && tiempoRestante() <= (S.turno === yo ? 0 : seHaIdo(S.turno) ? segundosTurno() * 1000 - AUSENTE_MS : -MARGEN_RIVAL_MS)) {
+  } else if (!ocupado && cola.length === 0 && (tiempoRestante() <= (S.turno === yo ? 0 : -MARGEN_RIVAL_MS) ||
+    (S.turno !== yo && seHaIdo(S.turno) && window.ahora() - turnStart >= msAusente()))) {
     terminarTurno(S.turno === yo ? "Se acabó el tiempo." : "");
   }
   pintarReloj();
@@ -891,7 +894,7 @@ function lanzarConfeti(hay) {
     `<i style="left:${(i * 37) % 100}%;background:${["#ffd866", "#6c9df2", "#f28585", "#8fdbe0"][i % 4]};animation-delay:${(i * 83) % 900}ms;animation-duration:${1500 + (i * 131) % 900}ms"></i>`).join("");
 }
 
-$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner(nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0, bandos(S).length), "juego"); });
+$("otraVez").addEventListener("click", () => { if (puedoPreparar()) poner({ ...nuevaPartida(S.modelo, S.mecanicas, S.cimas?.length > 0, S.g.length, S.bosques?.length > 0, bandos(S).length), segundos: S.segundos }, "juego"); });
 $("verTablero").addEventListener("click", () => $("final").close());
 
 // ---------------- BOTONES ----------------
